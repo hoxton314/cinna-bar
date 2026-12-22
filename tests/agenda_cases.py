@@ -153,7 +153,10 @@ class AgendaTests(unittest.TestCase):
     def test_holidays(self):
         start, end = date(2026, 5, 1), date(2026, 6, 12)
         days = lambda *place: agenda.public_holidays(*place, start, end)
-        self.assertEqual(days("PL", "en")["2026-05-03"], "National Day of the Third of May")
+        for language, name in (("en", "National Day of the Third of May"), ("pl", "Święto Narodowe Trzeciego Maja"),
+                               ("en_US", "National Day of the Third of May")):
+            self.assertEqual(days("PL", language)["2026-05-03"], name)
+        self.assertIn("2026-05-03", days("PL", "xx"))
         self.assertIn("2026-06-04", days("DE-BY", ""))
         self.assertNotIn("2026-06-04", days("DE", ""))
         for unknown in ("none", "XX", "DE-XX"):

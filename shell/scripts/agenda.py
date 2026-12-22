@@ -108,8 +108,12 @@ def public_holidays(country, language, start, end):
         country = found[1] if found else ""
     country, _, region = country.partition("-")
     try:
+        place = holidays.country_holidays(country, subdiv=region or None)
+        # Languages are "pl" or "en_US" depending on the country, so "en" has to find "en_US".
+        known = sorted(place.supported_languages, key=lambda name: (name != language, name))
+        language = next((name for name in known if language and name.split("_")[0] == language.split("_")[0]), None)
         days = holidays.country_holidays(country, subdiv=region or None, years={start.year, end.year},
-                                         language=language or None)
+                                         language=language)
     except (NotImplementedError, KeyError):
         return {}
     return {day.isoformat(): title for day, title in days.items() if start <= day < end}
