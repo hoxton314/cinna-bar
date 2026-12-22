@@ -1,0 +1,13 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed git python python-dbus python-gobject uv shellcheck quickshell qt6-declarative
+      - uses: actions/checkout@v5
+      - run: tests/run.sh
+      - run: tests/lint.sh

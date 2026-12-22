@@ -1,0 +1,45 @@
+pkgname=cinna-bar-git
+pkgver=0
+pkgrel=1
+pkgdesc="A Quickshell bar for Hyprland"
+arch=(any)
+url="https://github.com/hoxton314/cinna-bar"
+license=(MIT)
+depends=(quickshell hyprland python python-dbus python-gobject iproute2 systemd ttf-jetbrains-mono-nerd)
+makedepends=(git)
+optdepends=(
+    "bluez: Bluetooth module and device batteries"
+    "btop: opened from the CPU and memory module"
+    "bluetui: opened from the Bluetooth panel"
+    "ddcutil: monitor brightness"
+    "gamemode: game detection"
+    "iw: Wi-Fi name and signal"
+    "iwd: Wi-Fi panel"
+    "libpulse: routing of single audio streams"
+    "mako: quiet mode"
+    "nvidia-utils: NVIDIA GPU module"
+    "nvtop: opened from the GPU module"
+    "power-profiles-daemon: power profile module"
+    "tailscale: Tailscale switch in the network panel"
+    "udisks2: drives and removable media"
+    "uv: public holidays and calendar events"
+)
+provides=(cinna-bar)
+conflicts=(cinna-bar)
+source=("git+$url.git")
+sha256sums=(SKIP)
+
+pkgver() {
+    cd cinna-bar
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+    cd cinna-bar
+    install -Dm755 bin/cinna-bar -t "$pkgdir/usr/bin"
+    install -d "$pkgdir/usr/share/cinna-bar"
+    cp -r shell/. "$pkgdir/usr/share/cinna-bar"
+    install -Dm644 examples/* -t "$pkgdir/usr/share/doc/cinna-bar/examples"
+    install -Dm644 README.md docs/configuration.md -t "$pkgdir/usr/share/doc/cinna-bar"
+    install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/cinna-bar"
+}

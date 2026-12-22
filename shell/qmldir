@@ -1,0 +1,13 @@
+singleton Theme Theme.qml
+singleton AppIcons AppIcons.qml
+singleton BtBatteryService BtBatteryService.qml
+singleton MprisService MprisService.qml
+singleton WifiService WifiService.qml
+singleton HidBatteryService HidBatteryService.qml
+singleton PopupService PopupService.qml
+singleton GameService GameService.qml
+singleton SystemStats SystemStats.qml
+singleton GooglePairing GooglePairing.qml
+singleton StorageService StorageService.qml
+singleton Config Config.qml
+singleton HyprActions HyprActions.qml

@@ -1,0 +1,140 @@
+# cinna-bar
+
+cinna-bar: a Quickshell bar for Hyprland. *Named after cinnabar, the ore quicksilver comes from.*
+
+![The bar](docs/bar.png)
+
+Every module opens a panel, so most quick changes do not need a separate settings app.
+
+![Some of the panels, with sample data](docs/panels.png)
+
+| Module | In the bar | In the panel |
+| --- | --- | --- |
+| Workspaces | windows as icons, drag one to move it | float, pin, fullscreen, close, move |
+| Media | title, progress, controls | seeking, choice of player, pinning |
+| Notifications | quiet mode | timers, GameMode automation |
+| Displays | | layouts with a 20-second preview, scale, brightness |
+| Power profile | current profile | switch |
+| Network | signal or link type | Wi-Fi, addresses, traffic, Tailscale |
+| Bluetooth | state | connect, pair, rename, forget |
+| Audio | volume, active microphone | devices and volume of single apps |
+| Batteries | headphones, mouse, keyboard | trend and estimates, low battery alerts |
+| GPU, CPU | load, temperature, memory | graphs, cores, processes |
+| Storage | disk usage, removable media | mount, unmount, eject |
+| Clock | time and date | calendar, public holidays, events, time zones |
+
+A module whose service or tool is missing stays hidden.
+
+## Install
+
+You need
+
+- Hyprland configured in Lua (`hyprland.lua`). Developed on 0.57.
+- [Quickshell](https://quickshell.org) 0.3 or newer
+- Python 3.12 or newer with dbus-python and PyGObject
+- [JetBrains Mono Nerd Font](https://www.nerdfonts.com), or another Nerd Font set in the config
+
+On Arch Linux:
+
+```bash
+sudo pacman -S --needed quickshell python-dbus python-gobject ttf-jetbrains-mono-nerd
+git clone https://github.com/hoxton314/cinna-bar ~/.local/share/cinna-bar
+mkdir -p ~/.local/bin
+ln -s ~/.local/share/cinna-bar/bin/cinna-bar ~/.local/bin/cinna-bar
+```
+
+There is also a [PKGBUILD](packaging/PKGBUILD) for `makepkg -si`. It is not in the AUR yet.
+
+Run `cinna-bar` to try it, then start it from `hyprland.lua`:
+
+```lua
+hl.on("hyprland.start", function()
+    hl.dispatch(hl.dsp.exec_cmd("~/.local/bin/cinna-bar"))
+end)
+```
+
+To update, run `git pull` in `~/.local/share/cinna-bar`. A running bar reloads by itself.
+
+### Optional
+
+Install what you use, then restart the bar.
+
+| For | Package |
+| --- | --- |
+| Wi-Fi panel | `iwd`, and `iw` for the signal in the bar. The panel does not support NetworkManager's own Wi-Fi backend |
+| Bluetooth, battery of Bluetooth devices | `bluez` |
+| Quiet mode | `mako` with the rules from [examples/mako.conf](examples/mako.conf) |
+| Drives and removable media | `udisks2` |
+| Holidays and calendar events | `uv`, which downloads the Python packages on first use |
+| Power profile | `power-profiles-daemon` |
+| GPU | `nvidia-utils`. Only NVIDIA cards are supported for now |
+| Monitor brightness | `ddcutil` with access to the I²C bus, and DDC/CI enabled in the monitor |
+| Audio routing of single apps | `libpulse` |
+| Game detection and overlay | `gamemode`, `mangohud` |
+
+## Use
+
+Left-click a module for its panel. Right-click runs its quick action: mute, quiet
+mode, seconds and week number on the clock, `btop` or `nvtop` on the CPU and GPU,
+the file manager on storage. Escape or a click elsewhere closes a panel.
+
+Panels can also be opened on the focused monitor from a key binding:
+
+```lua
+hl.bind("SUPER + W", hl.dsp.exec_cmd("cinna-bar toggle wifi")) -- or bluetooth, audio, quiet
+```
+
+`cinna-bar log` shows the log of the running bar and `cinna-bar kill` stops it.
+
+## Configure
+
+Settings live in `~/.config/cinna-bar/config.json`. Write only what you want to change:
+
+```json
+{
+  "modules": { "right": ["tray", ["network", "|", "audio"], "cpu", "clock"] },
+  "terminal": ["ghostty", "-e"],
+  "theme": { "accent": "#f7768e" }
+}
+```
+
+Saving the file applies it at once. A mistake shows up as an orange `config.json`
+in the bar, hover it for details. [docs/configuration.md](docs/configuration.md)
+describes every setting, the calendar and quiet mode.
+
+## Privacy
+
+There is no telemetry. The bar connects to the network only for calendars you add,
+Google if you connect an account, and the Python packages of the calendar helper.
+Calendar links and tokens are stored in `~/.config/cinna-bar/calendar`, readable by
+your user only.
+
+## How this was made
+
+Most of this code was written by AI models, mainly Anthropic's Claude and partly an
+OpenAI GPT model. The maintainer directs the work, decides what goes in and runs the
+bar daily on a three-monitor desktop.
+
+Tests cover the Python helpers, and panels are tried out in a nested Hyprland session.
+Some hardware has had little or no testing: AMD and Intel GPUs, laptops, batteries
+other than those of a few devices. Reports from such setups are very welcome.
+
+## Development
+
+```bash
+tests/run.sh    # unit tests, needs dbus and uv
+tests/lint.sh   # needs qmllint and shellcheck
+```
+
+`shell/` holds the QML. Singletons there own one Python worker each from
+`shell/scripts/`, shared by the bars on all monitors. `shell/bar/` holds the modules
+and panels. See the [roadmap](ROADMAP.md) for ideas.
+
+## Credits
+
+- [Quickshell](https://quickshell.org) and [Hyprland](https://hypr.land)
+- The AirPods battery reader follows the protocol notes of [librepods](https://github.com/kavishdevar/librepods)
+- The WLMOUSE battery packet comes from [wlmouse-cli](https://github.com/mee7ya/wlmouse-cli)
+- The default colours are [Tokyo Night](https://github.com/folke/tokyonight.nvim)
+
+[MIT](LICENSE)

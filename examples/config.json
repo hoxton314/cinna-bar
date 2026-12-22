@@ -1,0 +1,43 @@
+{
+  "modules": {
+    "left": ["workspaces", "media"],
+    "right": [
+      "tray",
+      ["notifications", "displays", "power-profile"],
+      ["network", "|", "bluetooth", "|", "audio", "microphone"],
+      "batteries",
+      "gpu",
+      "cpu",
+      "storage",
+      "clock"
+    ]
+  },
+  "screens": [],
+  "workspaces": 5,
+  "terminal": [],
+  "commands": { "cpu": "btop", "gpu": "nvtop", "bluetooth": "bluetui", "files": ["xdg-open"] },
+  "clock": { "time": "HH:mm", "date": "ddd dd MMM" },
+  "holidays": { "country": "", "language": "" },
+  "displays": { "main": "", "order": [] },
+  "theme": {
+    "background": "#1a1b26",
+    "foreground": "#a9b1d6",
+    "accent": "#7aa2f7",
+    "bright": "#c0caf5",
+    "cyan": "#7dcfff",
+    "green": "#9ece6a",
+    "yellow": "#e0af68",
+    "orange": "#ff9e64",
+    "red": "#f7768e",
+    "purple": "#bb9af7",
+    "gray": "#787c99",
+    "grayDark": "#565a6e",
+    "pill": "#232433",
+    "pillActive": "#7b9ff1",
+    "pillActiveText": "#141215",
+    "barHeight": 40,
+    "radius": 10,
+    "fontFamily": "JetBrainsMono Nerd Font",
+    "fontSize": 16
+  }
+}

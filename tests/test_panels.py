@@ -1,0 +1,103 @@
+"""Panel state machines. No writes to the running desktop."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch, call
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shell/scripts"))
+import battery_state
+import displays
+import gaming
+import network_info
+
+
+class PanelTests(unittest.TestCase):
+    @patch("gaming.run")
+    def test_timed_quiet(self, run):
+        state = {}
+        run.return_value = ""
+        self.assertTrue(gaming.update(state, "30", [], 100)["quiet"])
+        run.return_value = gaming.MODE
+        self.assertTrue(gaming.update(state, "status", [], 1899)["quiet"])
+        self.assertFalse(gaming.update(state, "status", [], 1900)["quiet"])
+        run.assert_called_with("makoctl", "mode", "-r", gaming.MODE)
+
+    @patch("gaming.run")
+    def test_game_restores_profile_and_keeps_manual_dnd(self, run):
+        state = dict(manual=True, auto=True, boost=True)
+        run.side_effect = [gaming.MODE, "balanced", "", gaming.MODE, "performance", ""]
+        gaming.update(state, "status", ["game"], 100)
+        self.assertEqual(state["previous"], "balanced")
+        self.assertTrue(gaming.update(state, "status", [], 101)["quiet"])
+        run.assert_called_with("powerprofilesctl", "set", "balanced")
+        self.assertNotIn("previous", state)
+
+    @patch("gaming.run")
+    def test_user_override(self, run):
+        state = dict(auto=True, previous="balanced")
+        run.side_effect = [gaming.MODE, "", "power-saver", "", ""]
+        gaming.update(state, "off", ["game"], 1)
+        self.assertFalse(gaming.update(state, "status", ["game"], 2)["quiet"])
+        gaming.update(state, "status", [], 3)
+        self.assertNotIn("override", state)
+        self.assertNotIn(call("powerprofilesctl", "set", "balanced"), run.call_args_list)
+
+    def test_monitors(self):
+        off = dict(name="DP-1", enabled=False)
+        on = dict(name="DP-2", enabled=True, mode="1920x1080@60", x=0, y=0, scale=1, transform=0)
+        with self.assertRaises(ValueError):
+            displays.commands([off])
+        command = displays.commands([off, on])
+        self.assertLess(command.index("DP-2"), command.index("DP-1"))
+        with self.assertRaises(ValueError):
+            displays.commands([dict(on, mode="invalid")])
+        self.assertEqual(displays.connectors("Display 1\n I2C bus: /dev/i2c-7\n DRM connector: card1-DP-2"),
+                         {"DP-2": "7"})
+
+    @patch("gaming.run")
+    def test_without_mako(self, run):
+        def installed(*args):
+            if args[0] == "makoctl":
+                raise OSError
+            return "balanced"
+        run.side_effect = installed
+        state = dict(boost=True)
+        for action in ("status", "toggle"):
+            result = gaming.update(state, action, ["game"], 100)
+            self.assertFalse(result["mako"] or result["quiet"])
+        self.assertEqual(state, dict(boost=True, previous="balanced"))
+
+    @patch("displays.apply")
+    def test_rollback_token(self, apply):
+        with tempfile.TemporaryDirectory() as d, patch.object(displays, "RUNTIME", Path(d)/"preview"):
+            displays.write(displays.RUNTIME, dict(id="new", rows=["old"]))
+            displays.main("revert", "previous")
+            apply.assert_not_called()
+            displays.main("revert", "new")
+            apply.assert_called_once_with(["old"])
+            self.assertFalse(displays.RUNTIME.exists())
+
+    @patch("battery_state.subprocess.Popen")
+    def test_thresholds(self, notify):
+        tracker = battery_state.BatteryState()
+        for value in (23, 20, 20, 18, 10, 9, 5, 5):
+            tracker.enrich([dict(name="mouse", percentage=value)])
+        self.assertEqual(notify.call_count, 3)
+
+    @patch("battery_state.subprocess.Popen")
+    def test_wobbling_reading_alerts_once(self, notify):
+        tracker = battery_state.BatteryState()
+        for value in (22, 20, 21, 20, 22, 20, 19):
+            tracker.enrich([dict(name="mouse", percentage=value)])
+        self.assertEqual(notify.call_count, 1)
+        for value in (60, 20):  # charged and drained again
+            tracker.enrich([dict(name="mouse", percentage=value)])
+        self.assertEqual(notify.call_count, 2)
+
+    def test_channel(self):
+        self.assertEqual([network_info.channel(f) for f in (2412, 2484, 5180, 5955)], [1, 14, 36, 1])
+
+
+if __name__ == "__main__":
+    unittest.main()
