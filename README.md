@@ -34,26 +34,28 @@ You need
 - Python 3.12 or newer with dbus-python and PyGObject
 - [JetBrains Mono Nerd Font](https://www.nerdfonts.com), or another Nerd Font set in the config
 
-On Arch Linux:
+On Arch Linux, from the [AUR](https://aur.archlinux.org/packages/cinna-bar):
 
 ```bash
-sudo pacman -S --needed quickshell python-dbus python-gobject ttf-jetbrains-mono-nerd
+yay -S cinna-bar
+```
+
+Or from a checkout, after installing the packages above:
+
+```bash
 git clone https://github.com/hoxton314/cinna-bar ~/.local/share/cinna-bar
 mkdir -p ~/.local/bin
 ln -s ~/.local/share/cinna-bar/bin/cinna-bar ~/.local/bin/cinna-bar
 ```
 
-There is also a [PKGBUILD](packaging/PKGBUILD) for `makepkg -si`. It is not in the AUR yet.
-
-Run `cinna-bar` to try it, then start it from `hyprland.lua`:
+Run `cinna-bar` to try it, then start it from `hyprland.lua`. With a checkout, use the full
+path `~/.local/bin/cinna-bar`.
 
 ```lua
 hl.on("hyprland.start", function()
-    hl.dispatch(hl.dsp.exec_cmd("~/.local/bin/cinna-bar"))
+    hl.dispatch(hl.dsp.exec_cmd("cinna-bar"))
 end)
 ```
-
-To update, run `git pull` in `~/.local/share/cinna-bar`. A running bar reloads by itself.
 
 ### Optional
 

@@ -8,6 +8,6 @@ for file in shell/*.qml shell/bar/*.qml; do
 done
 # Commands with arguments are split into words on purpose.
 shellcheck -s sh -S warning -e SC2086 shell/scripts/*.sh tests/*.sh || status=1
-shellcheck bin/cinna-bar || status=1
+shellcheck bin/cinna-bar .github/scripts/*.sh || status=1
 python3 -m json.tool examples/config.json >/dev/null || status=1
 exit $status

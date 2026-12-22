@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start the bar, or talk to the one that is running.
 set -eu
+version=0.1.0
 
 root=$(dirname -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")")
 shell="$root/shell"                                   # git checkout
@@ -30,11 +31,15 @@ case "${1-}" in
     log|kill)
         exec "$qs" "$1" -p "$shell" "${@:2}"
         ;;
+    --version)
+        echo "cinna-bar $version"
+        ;;
     -h|--help)
         cat <<'HELP'
 usage: cinna-bar                                     start the bar
        cinna-bar toggle wifi|bluetooth|audio|quiet   panel on the focused monitor, or quiet mode
        cinna-bar log | kill                          log of the running bar, or stop it
+       cinna-bar --version
 
 Settings: ${XDG_CONFIG_HOME:-~/.config}/cinna-bar/config.json
 HELP
