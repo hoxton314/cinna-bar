@@ -30,6 +30,6 @@ A version with a suffix, such as `0.2.0-beta.1`, becomes a GitHub pre-release an
 The scripts use the last commit, not the working tree.
 
 ```sh
-.github/scripts/stage-release.sh 0.1.0 /tmp/release
-.github/scripts/test-pkgbuild.sh /tmp/release 0.1.0
+.github/scripts/stage-release.sh 0.1.1 /tmp/release
+.github/scripts/test-pkgbuild.sh /tmp/release 0.1.1
 ```

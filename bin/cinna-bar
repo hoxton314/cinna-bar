@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
 # Start the bar, or talk to the one that is running.
 set -eu
-version=0.1.0
+version=0.1.1
 
 root=$(dirname -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")")
 shell="$root/shell"                                   # git checkout
 [[ -d $shell ]] || shell="$root/share/cinna-bar"      # installed package
 qs="${CINNA_BAR_QUICKSHELL:-$(command -v quickshell || command -v qs || true)}"
+
+case "${1-}" in
+    --version)
+        echo "cinna-bar $version"
+        exit
+        ;;
+    -h|--help)
+        cat <<'HELP'
+usage: cinna-bar                                     start the bar
+       cinna-bar toggle wifi|bluetooth|audio|quiet   panel on the focused monitor, or quiet mode
+       cinna-bar log | kill                          log of the running bar, or stop it
+       cinna-bar --version
+
+Settings: ${XDG_CONFIG_HOME:-~/.config}/cinna-bar/config.json
+HELP
+        exit
+        ;;
+esac
 
 if [[ -z $qs ]]; then
     echo "cinna-bar: Quickshell is not installed (https://quickshell.org)" >&2
@@ -30,19 +48,6 @@ case "${1-}" in
         ;;
     log|kill)
         exec "$qs" "$1" -p "$shell" "${@:2}"
-        ;;
-    --version)
-        echo "cinna-bar $version"
-        ;;
-    -h|--help)
-        cat <<'HELP'
-usage: cinna-bar                                     start the bar
-       cinna-bar toggle wifi|bluetooth|audio|quiet   panel on the focused monitor, or quiet mode
-       cinna-bar log | kill                          log of the running bar, or stop it
-       cinna-bar --version
-
-Settings: ${XDG_CONFIG_HOME:-~/.config}/cinna-bar/config.json
-HELP
         ;;
     *)
         echo "cinna-bar: unknown command '$1', try --help" >&2
