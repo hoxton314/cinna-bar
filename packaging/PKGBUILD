@@ -15,6 +15,7 @@ optdepends=(
     "gamemode: game detection"
     "iw: Wi-Fi name and signal"
     "iwd: Wi-Fi panel"
+    "libnotify: low battery and drive messages"
     "libpulse: routing of single audio streams"
     "mako: quiet mode"
     "nvidia-utils: NVIDIA GPU module"

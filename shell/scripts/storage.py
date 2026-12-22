@@ -233,7 +233,10 @@ class Storage:
                 self.notice = dict(text=done, error=False)
             # Flushing a slow stick takes minutes, the panel may be closed by now.
             if self.notice and not self.opened:
-                subprocess.Popen(["notify-send", "-a", "Storage", "Storage", self.notice["text"]])
+                try:
+                    subprocess.Popen(["notify-send", "-a", "Storage", "Storage", self.notice["text"]])
+                except OSError:
+                    pass
             self.emit()
             self.changed()
 

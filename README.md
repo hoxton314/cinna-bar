@@ -65,6 +65,7 @@ Install what you use, then restart the bar.
 | Bluetooth, battery of Bluetooth devices | `bluez` |
 | Quiet mode | `mako` with the rules from [examples/mako.conf](examples/mako.conf) |
 | Drives and removable media | `udisks2` |
+| Low battery and drive messages | `libnotify` |
 | Holidays and calendar events | `uv`, which downloads the Python packages on first use |
 | Power profile | `power-profiles-daemon` |
 | GPU | `nvidia-utils`. Only NVIDIA cards are supported for now |
