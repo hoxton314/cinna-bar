@@ -1,0 +1,11 @@
+# Likely mistakes only, not style. tests/lint.sh runs it.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B"]
+# E501: the HTML of the sign-in page. B905: lists of different lengths are cut on purpose.
+ignore = ["E501", "B905"]
+
+[lint.per-file-ignores]
+# The helpers are found only after their folder is added to the path.
+"tests/*" = ["E402"]

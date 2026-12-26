@@ -268,8 +268,8 @@ class Stats:
         result = {"util": value, "temp": temperature()}
         if self.detail == "cpu" and value is not None:
             result["cores"] = [v for k, v in load.items() if k != "cpu"]
-            speeds = [float(l.split(":")[1]) for l in Path("/proc/cpuinfo").read_text().splitlines()
-                      if l.startswith("cpu MHz")]
+            speeds = [float(line.split(":")[1]) for line in Path("/proc/cpuinfo").read_text().splitlines()
+                      if line.startswith("cpu MHz")]
             if speeds:
                 result["ghz"] = round(sum(speeds) / len(speeds) / 1000, 2)
             try:

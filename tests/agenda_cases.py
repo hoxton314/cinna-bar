@@ -174,7 +174,8 @@ class AgendaTests(unittest.TestCase):
             token.write_text("{}")
             self.assertEqual(agenda.agenda(start, "refresh")["error"], "")
             self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
-            for failure, expired in ((OSError("offline"), False), (RefreshError("invalid_grant"), True),
+            # sync() raises whatever `failure` is by then.
+            for failure, expired in ((OSError("offline"), False), (RefreshError("invalid_grant"), True),  # noqa: B007
                                      (RefreshError("busy", retryable=True), False)):
                 result = agenda.agenda(start, "refresh")
                 self.assertEqual([e["title"] for e in result["events"]], ["Review"])
@@ -210,7 +211,8 @@ class AgendaTests(unittest.TestCase):
 
     def test_holidays(self):
         start, end = date(2026, 5, 1), date(2026, 6, 12)
-        days = lambda *place: agenda.public_holidays(*place, start, end)
+        def days(*place):
+            return agenda.public_holidays(*place, start, end)
         for language, name in (("en", "National Day of the Third of May"), ("pl", "Święto Narodowe Trzeciego Maja"),
                                ("en_US", "National Day of the Third of May")):
             self.assertEqual(days("PL", language)["2026-05-03"], name)
