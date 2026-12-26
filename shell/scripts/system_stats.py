@@ -226,6 +226,16 @@ def watch_game_mode():
     return bus.watch_name_owner(name, owner_changed)
 
 
+def watch_quiet_mode():
+    """mako's modes also change outside the bar, for example with a key binding."""
+    def changed(interface, props, invalidated):
+        if "Modes" in props or "Modes" in invalidated:
+            emit(quiet=True)
+
+    dbus.SessionBus().add_signal_receiver(changed, "PropertiesChanged", dbus.PROPERTIES_IFACE,
+                                          path="/fr/emersion/Mako", arg0="fr.emersion.Mako")
+
+
 class Stats:
     def __init__(self):
         self.network = Network()
@@ -315,6 +325,7 @@ class Stats:
         self.loop = GLib.MainLoop()
         try:
             self.watcher = watch_game_mode()
+            watch_quiet_mode()
         except dbus.DBusException:
             emit(game=False)
         self.tick()

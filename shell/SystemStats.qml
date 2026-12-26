@@ -10,6 +10,7 @@ Singleton {
     property var gpu: ({})
     property var network: ({})
     property bool game: false
+    signal quietChanged() // mako's modes were switched, maybe not by the bar
     property string detail: ""
     property var hovered: null
     property var monitor: null
@@ -67,6 +68,7 @@ Singleton {
                 for (const key of ["cpu", "ram", "gpu"])
                     if (update[key]?.util != null) root.record(key, update[key].util);
                 if (update.processes && root.request === "processes") root.processes = update.processes;
+                if (update.quiet) root.quietChanged();
                 if (update.message) root.message = update.message;
                 if (update.metric === root.request) root.detail = update.detail;
             }
