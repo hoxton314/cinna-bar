@@ -21,7 +21,7 @@ MouseArea {
 
     function iconGlyph() {
         if (state === "virtual") return "\u{F0317}";
-        if (state === "ethernet") return "\u{F0002}";
+        if (state === "ethernet") return "\u{F0200}";
         if (state !== "wifi") return "\u{F092E}";
         const s = SystemStats.network.strength || 0;
         const idx = s >= 80 ? 4 : s >= 60 ? 3 : s >= 40 ? 2 : s >= 20 ? 1 : 0;
