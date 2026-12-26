@@ -46,8 +46,8 @@ class Agent(dbus.service.Object):
 
 def connect(target, station=None):
     password = json.loads(sys.stdin.readline())
-    DBusGMainLoop(set_as_default=True)
-    bus = dbus.SystemBus()
+    # A connection of its own: the caller's has no main loop, and iwd has to reach the agent.
+    bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
     owner = bus.get_name_owner(SERVICE)
     manager = dbus.Interface(bus.get_object(owner, "/net/connman/iwd", introspect=False),
                              SERVICE + ".AgentManager")
