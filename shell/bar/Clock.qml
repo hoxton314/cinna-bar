@@ -14,16 +14,20 @@ Rectangle {
     implicitHeight: Theme.pillHeight
     implicitWidth: row.implicitWidth + 24 // ~12px horizontal padding
 
+    readonly property string timeFormat: {
+        const format = Config.settings.clock.time;
+        return expanded && !hasSeconds(format) ? format.replace(/'[^']*'|mm?/g, part => part[0] === "'" ? part : part + ":ss") : format;
+    }
+    // Text in quotes is printed as it is.
+    function hasSeconds(format) { return /s/.test(format.replace(/'[^']*'/g, "")); }
+
     // Tick every second only when seconds are shown; otherwise once a minute.
     SystemClock {
         id: clock
-        precision: root.expanded ? SystemClock.Seconds : SystemClock.Minutes
+        precision: root.hasSeconds(root.timeFormat) ? SystemClock.Seconds : SystemClock.Minutes
     }
 
-    function timeText() {
-        const format = Config.settings.clock.time;
-        return Qt.formatDateTime(clock.date, root.expanded ? format.replace("mm", "mm:ss") : format);
-    }
+    function timeText() { return Qt.formatDateTime(clock.date, timeFormat); }
 
     function dateText() {
         const base = Qt.formatDateTime(clock.date, Config.settings.clock.date);
@@ -63,7 +67,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.dateText()
-            color: Theme.grayDark
+            color: Theme.gray
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize
         }
