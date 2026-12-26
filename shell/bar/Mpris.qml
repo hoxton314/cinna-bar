@@ -119,12 +119,17 @@ Rectangle {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: PopupService.toggle(sourceMenu)
-                onWheel: function (w) {
-                    if (!mpris.player) return;
-                    if (w.angleDelta.y > 0 && mpris.player.canGoNext) mpris.player.next();
-                    if (w.angleDelta.y < 0 && mpris.player.canGoPrevious) mpris.player.previous();
+            }
+            StepWheel {
+                onStep: direction => {
+                    // One swipe on a touchpad is many steps, but means one track.
+                    if (!mpris.player || skipped.running) return;
+                    skipped.start();
+                    if (direction < 0 && mpris.player.canGoNext) mpris.player.next();
+                    if (direction > 0 && mpris.player.canGoPrevious) mpris.player.previous();
                 }
             }
+            Timer { id: skipped; interval: 400 }
         }
 
         // --- Title · artist ---
