@@ -11,3 +11,4 @@ singleton GooglePairing GooglePairing.qml
 singleton StorageService StorageService.qml
 singleton Config Config.qml
 singleton HyprActions HyprActions.qml
+singleton BluetoothService BluetoothService.qml
