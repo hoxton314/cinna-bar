@@ -121,7 +121,7 @@ MouseArea {
         panel: Column {
             width: menu.implicitWidth - 28
             spacing: 10
-            PanelText { text: "Displays"; font.pixelSize: 16; font.bold: true; color: Theme.bright }
+            PanelHeader { title: "Displays" }
             Row {
                 spacing: 6
                 Repeater {

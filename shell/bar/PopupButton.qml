@@ -1,5 +1,4 @@
-// Small tinted text button used inside the bar's dropdown popups
-// (WifiPopup, BluetoothPopup). `filled` = solid primary action.
+// Small tinted text button for the panels. `filled` = solid primary action.
 import QtQuick
 import ".." // Theme
 
@@ -25,6 +24,7 @@ MouseArea {
         id: tbText
         anchors.centerIn: parent
         text: tb.label
+        textFormat: Text.PlainText
         color: tb.filled ? Theme.pillActiveText : tb.tint
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSize - 4

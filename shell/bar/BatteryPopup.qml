@@ -17,7 +17,7 @@ PanelPopup {
     panel: Column {
         spacing: 10
         width: popup.implicitWidth - 28
-        PanelText { text: "Batteries"; font.bold: true; font.pixelSize: 16; color: Theme.bright }
+        PanelHeader { title: "Batteries" }
         Repeater {
             model: popup.devices
             Rectangle {

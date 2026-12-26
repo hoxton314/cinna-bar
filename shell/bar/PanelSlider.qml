@@ -5,6 +5,7 @@ import ".."
 Controls.Slider {
     id: slider
     property color tint: Theme.accent
+    property color groove: Theme.pill
     height: 24
     padding: 0
     background: Rectangle {
@@ -12,7 +13,7 @@ Controls.Slider {
         width: slider.width
         height: 5
         radius: 3
-        color: Theme.pill
+        color: slider.groove
         Rectangle {
             width: parent.width * slider.visualPosition
             height: parent.height

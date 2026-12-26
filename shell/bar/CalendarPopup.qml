@@ -224,8 +224,8 @@ PanelPopup {
             PanelText { text: "Read-only ICS · name and https or webcal link"; color: Theme.gray }
             Row {
                 spacing: 6
-                CalendarField { id: feedName; width: 100 }
-                CalendarField { id: url; echoMode: TextInput.Password }
+                PanelField { id: feedName; width: 100; placeholder: "Name" }
+                PanelField { id: url; secret: true; placeholder: "https://…" }
                 PopupButton {
                     label: "Add"; enabled: !!url.text
                     onClicked: { popup.load("connect", {url:url.text,name:feedName.text}); url.clear(); }
@@ -233,7 +233,7 @@ PanelPopup {
             }
             Row {
                 spacing: 6
-                CalendarField { id: zone; text: "Europe/London" }
+                PanelField { id: zone; text: "Europe/London" }
                 PopupButton { label: "+ Time zone"; onClicked: popup.load("zone", {name:zone.text}) }
             }
             PopupButton {
@@ -258,8 +258,8 @@ PanelPopup {
             enabled: !loader.running
             spacing: 8
             PanelText { text: "Event title · start and end in local time" }
-            CalendarField { id: titleField; width: 368 }
-            Row { spacing: 8; CalendarField { id: begin } CalendarField { id: finish } }
+            PanelField { id: titleField; width: 368 }
+            Row { spacing: 8; PanelField { id: begin } PanelField { id: finish } }
             ListView {
                 width: 378; height: Math.min(count * 32, 128); clip: true
                 model: popup.draft && !popup.draft.id ? popup.writers : []

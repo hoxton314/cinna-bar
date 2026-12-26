@@ -6,7 +6,6 @@
 // scroll = prev/next. Active-player selection is shared and sticky — see
 // MprisService. Hidden when no player is present.
 import QtQuick
-import Quickshell
 import ".." // Theme, MprisService
 
 Rectangle {
@@ -240,112 +239,14 @@ Rectangle {
     }
 
     // --- Source menu: every MPRIS player, click to make it the active one ---
-    PopupWindow {
+    PanelMenu {
         id: sourceMenu
-
-        anchor.item: badge
-        anchor.rect.x: 0
-        anchor.rect.y: badge.height + 6
-        anchor.gravity: Edges.Bottom | Edges.Right
-
-        implicitWidth: menuCol.implicitWidth + 12
-        implicitHeight: menuCol.implicitHeight + 12
-        visible: false
-        color: "transparent"
-        // Take input focus so a click anywhere outside dismisses the menu.
-        grabFocus: true
-
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.background
-            radius: Theme.radius
-            border.width: 1
-            border.color: Theme.grayDark
-
-            Column {
-                id: menuCol
-                anchors.centerIn: parent
-                spacing: 2
-
-                // Widest entry; giving every row this width directly avoids a
-                // positioner width <-> implicitWidth loop (which silently
-                // collapses the menu to zero width).
-                readonly property real maxW: {
-                    let m = 0;
-                    for (let i = 0; i < children.length; i++)
-                        m = Math.max(m, children[i].implicitWidth);
-                    return m;
-                }
-
-                Repeater {
-                    model: MprisService.players
-
-                    delegate: MouseArea {
-                        id: entry
-
-                        required property var modelData
-                        readonly property bool isActive: modelData === MprisService.active
-                        readonly property color pAc: mpris.accentOf(modelData)
-
-                        width: menuCol.maxW
-                        implicitWidth: entryRow.implicitWidth + 24
-                        height: 32
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            MprisService.select(modelData);
-                            sourceMenu.visible = false;
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 6
-                            color: entry.containsMouse
-                                     ? Qt.rgba(entry.pAc.r, entry.pAc.g, entry.pAc.b, 0.18)
-                                 : entry.isActive
-                                     ? Qt.rgba(entry.pAc.r, entry.pAc.g, entry.pAc.b, 0.10)
-                                 : "transparent"
-                        }
-
-                        Row {
-                            id: entryRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 10
-                            spacing: 8
-
-                            Text { // source icon
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: mpris.glyphOf(entry.modelData)
-                                color: entry.pAc
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSize
-                            }
-                            Text { // player name
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: entry.modelData.identity || "?"
-                                color: entry.isActive ? Theme.bright : Theme.foreground
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSize - 1
-                                font.weight: entry.isActive ? Font.DemiBold : Font.Normal
-                            }
-                            Text { // current track
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: mpris.clip20(entry.modelData.trackTitle || "")
-                                color: Theme.gray
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSize - 2
-                            }
-                            Text { // play state
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: entry.modelData.isPlaying ? "\u{F040A}" : "\u{F03E4}"
-                                color: entry.modelData.isPlaying ? entry.pAc : Theme.grayDark
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSize - 2
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        anchorItem: badge
+        entries: MprisService.players.map(p => ({
+            key: p.dbusName, player: p, glyph: mpris.glyphOf(p), tint: mpris.accentOf(p), label: p.identity || "?",
+            note: mpris.clip20(p.trackTitle || ""), active: p === MprisService.active,
+            mark: p.isPlaying ? "\u{F040A}" : "\u{F03E4}"
+        }))
+        onPicked: entry => MprisService.select(entry.player)
     }
 }
