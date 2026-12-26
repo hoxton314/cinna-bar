@@ -1,7 +1,7 @@
 pragma Singleton
 
 // Wi-Fi network list + actions for the WifiPopup, driven by scripts/wifi.py
-// (iwd over D-Bus). Only polls while `active` (the popup is open), so it costs
+// (iwd or NetworkManager over D-Bus). Only polls while `active` (the popup is open), so it costs
 // nothing the rest of the time; the bar icon itself reads SystemStats.
 import QtQuick
 import Quickshell
@@ -20,7 +20,7 @@ Singleton {
     property bool powered: false
     property bool scanPending: false
     property bool scanning: false
-    property string state: ""          // iwd station state
+    property string state: ""          // "connected", "disconnected" or on the way
     property var saved: []
     property var networks: []
     property bool loaded: false
@@ -145,7 +145,7 @@ Singleton {
         }
     }
 
-    // Poll fast while iwd is scanning, slower otherwise; only while visible.
+    // Poll fast while it is scanning, slower otherwise; only while visible.
     Timer {
         interval: root.scanning ? 700 : 3000
         running: root.active && !root.paused

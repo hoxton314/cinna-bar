@@ -1,4 +1,4 @@
-"""A system bus of its own for the tests, with a stand-in for one service."""
+"""A bus of its own for the tests, instead of the system and session ones, with a stand-in for one service."""
 import os
 from pathlib import Path
 import subprocess
@@ -35,13 +35,15 @@ class PrivateBusTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         address = f"unix:path={folder.name}/bus"
-        cls.env = os.environ | dict(DBUS_SYSTEM_BUS_ADDRESS=address, PYTHONDONTWRITEBYTECODE="1")
+        cls.env = os.environ | dict(DBUS_SYSTEM_BUS_ADDRESS=address, DBUS_SESSION_BUS_ADDRESS=address,
+                               PYTHONDONTWRITEBYTECODE="1")
         cls.start("dbus-daemon", "--session", "--nofork", "--print-address", "--address=" + address)
         cls.service = cls.start(sys.executable, str(Path(__file__).with_name(cls.fake)))
 
     @classmethod
     def start(cls, *command):
-        process = subprocess.Popen(command, env=cls.env, stdout=subprocess.PIPE, text=True)
+        process = subprocess.Popen(command, env=cls.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        cls.addClassCleanup(process.stdin.close)
         cls.addClassCleanup(process.wait)
         cls.addClassCleanup(process.stdout.close)
         cls.addClassCleanup(process.kill)
