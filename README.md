@@ -16,7 +16,7 @@ Every module opens a panel, so most quick changes do not need a separate setting
 | Displays | | layouts with a 20-second preview, scale, brightness |
 | Power profile | current profile | switch |
 | Network | signal or link type | Wi-Fi, addresses, traffic, Tailscale |
-| Bluetooth | state | connect, pair, rename, forget |
+| Bluetooth | state | connect, pair (also with a code), rename, forget |
 | Audio | volume, active microphone | devices and volume of single apps |
 | Batteries | headphones, mouse, keyboard | trend and estimates, low battery alerts |
 | GPU, CPU | load, temperature, memory | graphs, cores, processes |
@@ -118,15 +118,16 @@ Most of this code was written by AI models, mainly Anthropic's Claude and partly
 OpenAI GPT model. The maintainer directs the work, decides what goes in and runs the
 bar daily on a three-monitor desktop.
 
-Tests cover the Python helpers, and panels are tried out in a nested Hyprland session.
+Tests cover the Python helpers and the logic in QML, and panels are tried out in a nested
+Hyprland session.
 Some hardware has had little or no testing: AMD and Intel GPUs, laptops, batteries
 other than those of a few devices. Reports from such setups are very welcome.
 
 ## Development
 
 ```bash
-tests/run.sh    # unit tests, needs dbus and uv
-tests/lint.sh   # needs qmllint and shellcheck
+tests/run.sh    # unit tests, needs dbus, uv and Quickshell, but no display
+tests/lint.sh   # needs qmllint, shellcheck and uv, which runs ruff
 ```
 
 `shell/` holds the QML. Singletons there own one Python worker each from
