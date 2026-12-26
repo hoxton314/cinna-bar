@@ -20,11 +20,15 @@ import time
 
 import dbus
 from battery_state import BatteryState
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
 
 tracker = BatteryState()
 
 # --- Config ---
-OUTPUT_INTERVAL = 5  # seconds between BlueZ polls / output checks
+# BlueZ signals changes, so this only keeps the age of the readings current.
+REFRESH_INTERVAL = 60
+SETTLE = 300  # ms, signals come in bursts
 APPLE_VENDOR_ID = 0x004C  # Bluetooth SIG company id, seen in Modalias "vXXXX"
 L2CAP_PSM = 0x1001
 
@@ -174,6 +178,7 @@ def parse_battery_packet(mac: str, name: str, data: bytes) -> bool:
         return False
     with _state_lock:
         aap_state[mac] = {"name": name, "components": components, "readAt": int(time.time())}
+    GLib.idle_add(watcher.changed)  # this is the thread of a session
     return True
 
 
@@ -188,10 +193,11 @@ class AAPSession(threading.Thread):
         super().__init__(daemon=True)
         self.mac = mac
         self.name = name
-        self._stop = threading.Event()
+        # Not _stop, which Thread uses itself before Python 3.13.
+        self.stopped = threading.Event()
 
     def stop(self) -> None:
-        self._stop.set()
+        self.stopped.set()
 
     def _read_loop(self) -> None:
         sock = socket.socket(
@@ -210,7 +216,7 @@ class AAPSession(threading.Thread):
             # rather than sitting forever on a silent socket showing nothing.
             got_battery = False
             deadline = time.monotonic() + AAP_INITIAL_BATTERY_TIMEOUT
-            while not self._stop.is_set():
+            while not self.stopped.is_set():
                 try:
                     data = sock.recv(1024)
                 except socket.timeout:
@@ -225,15 +231,16 @@ class AAPSession(threading.Thread):
             sock.close()
 
     def run(self) -> None:
-        while not self._stop.is_set():
+        while not self.stopped.is_set():
             try:
                 self._read_loop()
             except OSError:
                 pass
-            if not self._stop.is_set():
-                self._stop.wait(AAP_RECONNECT_DELAY)
+            if not self.stopped.is_set():
+                self.stopped.wait(AAP_RECONNECT_DELAY)
         with _state_lock:
             aap_state.pop(self.mac, None)
+        GLib.idle_add(watcher.changed)
 
 
 def get_aap_results() -> list[dict]:
@@ -332,6 +339,58 @@ def reconcile_sessions(sessions: dict[str, AAPSession], apple: dict[str, str]) -
                 aap_state.pop(mac, None)
 
 
+class Watcher:
+    """Print the state after changes in BlueZ or in an AAP session."""
+
+    def __init__(self):
+        self.sessions: dict[str, AAPSession] = {}
+        self.output = None
+        self.pending = False
+
+    def update(self):
+        self.pending = False
+        objects = get_bluez_objects()
+        reconcile_sessions(self.sessions, get_connected_apple(objects))
+        aap_devs = [d for d in get_aap_results() if d["percentage"] >= 0]
+        aap_macs = {d["address"] for d in aap_devs}
+        output = format_output(aap_devs + [d for d in get_dbus_batteries(objects) if d["address"] not in aap_macs])
+        if output != self.output:
+            print(output, flush=True)
+            self.output = output
+        return False
+
+    def changed(self):
+        if not self.pending:
+            self.pending = True
+            GLib.timeout_add(SETTLE, self.update)
+        return False
+
+    def properties(self, interface, props, invalidated):
+        # Scanning sends the signal strength of every device around.
+        if interface == "org.bluez.Battery1" or (
+                interface == "org.bluez.Device1" and props.keys() & {"Connected", "Alias", "Icon", "Modalias"}):
+            self.changed()
+
+    def tick(self):
+        self.changed()
+        return True
+
+    def start(self):
+        DBusGMainLoop(set_as_default=True)
+        bus = dbus.SystemBus()
+        bus.add_signal_receiver(self.properties, "PropertiesChanged", dbus.PROPERTIES_IFACE, bus_name="org.bluez")
+        for signal in ("InterfacesAdded", "InterfacesRemoved"):
+            bus.add_signal_receiver(lambda *args: self.changed(), signal, "org.freedesktop.DBus.ObjectManager",
+                                    bus_name="org.bluez")
+        bus.watch_name_owner("org.bluez", lambda owner: self.changed())
+        self.update()
+        GLib.timeout_add_seconds(REFRESH_INTERVAL, self.tick)
+        GLib.MainLoop().run()
+
+
+watcher = Watcher()
+
+
 def acquire_single_instance_lock():
     """Bind an abstract-namespace socket so only one instance ever runs.
 
@@ -355,27 +414,7 @@ def main() -> None:
     if instance_lock is None:
         sys.exit(0)  # another instance already owns the BT channel
 
-    sessions: dict[str, AAPSession] = {}
-    last_output = None
-
-    while True:
-        objects = get_bluez_objects()
-        reconcile_sessions(sessions, get_connected_apple(objects))
-
-        dbus_devs = get_dbus_batteries(objects)
-        aap_devs = [d for d in get_aap_results() if d["percentage"] >= 0]
-
-        aap_names = {d["address"] for d in aap_devs}
-        all_devs = aap_devs + [
-            d for d in dbus_devs if d["address"] not in aap_names
-        ]
-
-        output = format_output(all_devs)
-        if output != last_output:
-            print(output, flush=True)
-            last_output = output
-
-        time.sleep(OUTPUT_INTERVAL)
+    watcher.start()
 
 
 if __name__ == "__main__":

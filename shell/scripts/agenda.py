@@ -22,6 +22,8 @@ import holidays
 import icalendar
 import recurring_ical_events
 
+from event_days import ALL_DAY, label, order
+
 HOME = Path.home()
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME", HOME / ".config")) / "cinna-bar" / "calendar" / "feeds.json"
 CACHE = Path(os.getenv("XDG_CACHE_HOME", HOME / ".cache")) / "cinna-bar" / "calendar"
@@ -71,10 +73,10 @@ def events(data, start, end):
             begin, finish = first, max(first, last - DAY)
         day = max(begin, start)
         while day <= finish and day < end:
-            label = first.strftime("%H:%M") if timed and day == begin else "All day"
-            result.append(dict(day=day.isoformat(), time=label, title=str(item.get("SUMMARY") or "Busy")))
+            result.append(dict(day=day.isoformat(), time=label(first, last, day) if timed else ALL_DAY,
+                               title=str(item.get("SUMMARY") or "Busy")))
             day += DAY
-    return sorted(result, key=lambda e: (e["day"], e["time"] != "All day", e["time"]))
+    return sorted(result, key=order)
 
 
 def read_feeds():
@@ -86,6 +88,8 @@ def cache(feed):
 
 
 def add_feed(feeds, url, name, start):
+    # iCloud and others hand out webcal links, which are HTTPS under another name.
+    url = re.sub(r"^webcals?://", "https://", url, flags=re.IGNORECASE)
     if any(feed["url"] == url for feed in feeds):
         return
     feed = dict(id=uuid.uuid4().hex, name=name, url=url)
@@ -152,7 +156,7 @@ def agenda(start, action, country="none", language=""):
     except Exception:
         result["error"] = "Check calendar address or time zone"
     for i, feed in enumerate(feeds):
-        color = ["#7aa2f7", "#9ece6a", "#bb9af7", "#ff9e64", "#f7768e"][i % 5]
+        color = ["accent", "green", "purple", "orange", "red"][i % 5]  # names in the theme
         result["sources"].append(dict(id=feed["id"], name=feed["name"], color=color))
         path = cache(feed)
         try:
@@ -168,16 +172,42 @@ def agenda(start, action, country="none", language=""):
             result["error"] = "Calendar unavailable"
     if action == "unlink":
         token.unlink(missing_ok=True)
+        (CACHE / "google.json").unlink(missing_ok=True)
     if token.exists():
-        try:
-            import google_events
-            google_events.sync(token, action, item, start, end, result, store)
-        except Exception:
-            result["error"] = "Google sync failed · refresh before retrying"
+        google(token, action, item, start, end, result)
     result["google"] = token.exists()
     result["connected"] = bool(feeds or token.exists())
-    result["events"].sort(key=lambda e: (e["day"], e["time"] != "All day", e["time"]))
+    result["events"].sort(key=order)
     return result
+
+
+def google(token, action, item, start, end, result):
+    """Add Google's calendars, or what they held last time if that fails."""
+    from google.auth.exceptions import RefreshError
+    import google_events
+    path = CACHE / "google.json"
+    try:
+        months = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        months = {}
+    synced = dict(sources=[], events=[])
+    try:
+        google_events.sync(token, action, item, start, end, synced, store)
+        months.pop(str(start), None)
+        months[str(start)] = dict(sources=synced["sources"], events=synced["events"])
+        store(path, json.dumps(dict(list(months.items())[-12:])).encode())
+    except Exception as error:
+        cached = months.get(str(start))
+        result["expired"] = isinstance(error, RefreshError) and not error.retryable
+        result["error"] = ("Google sign-in expired · sign in again under Calendars" if result["expired"]
+                           else "Google sync failed · refresh before retrying" if action in ("save", "delete")
+                           else "Offline · showing cached events" if cached
+                           else "Google sync failed · try again later")
+        # An event may have been written before the rest failed.
+        synced = dict(cached or dict(sources=[], events=[]), written=synced.get("written", False))
+    result["sources"] += synced["sources"]
+    result["events"] += synced["events"]
+    result["written"] = synced.get("written", False)
 
 
 if __name__ == "__main__":

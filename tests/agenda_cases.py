@@ -1,6 +1,6 @@
 """Run with uv, in the locked environment of agenda.py. Uses only local fixture data."""
 import os
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 import sys
 import tempfile
@@ -10,9 +10,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shell/scripts"))
 import agenda
+import event_days
 import google_events
 import google_pair
 import requests
+from google.auth.exceptions import RefreshError
 from urllib.parse import urlsplit, parse_qs
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -130,6 +132,63 @@ class AgendaTests(unittest.TestCase):
             self.assertEqual(len(agenda.agenda(start, "remove")["events"]), 4)
             self.assertEqual(len(list(Path(d).glob("*.ics"))), 1)
 
+    def test_past_midnight(self):
+        first, last = datetime(2026, 3, 15, 22, 0), datetime(2026, 3, 17, 2, 0)
+        self.assertEqual([event_days.label(first, last, date(2026, 3, day)) for day in (15, 16, 17)],
+                         ["22:00", "All day", "→ 02:00"])
+        rows = [dict(day="2026-03-17", time=t) for t in ("01:30", "→ 02:00", "All day")]
+        self.assertEqual([r["time"] for r in sorted(rows, key=event_days.order)], ["All day", "→ 02:00", "01:30"])
+        os.environ["TZ"] = "Europe/Warsaw"
+        time.tzset()
+        feed = FEED.replace(b"DTSTART:20260322T090000Z", b"DTSTART:20260322T210000Z") \
+                   .replace(b"DTEND:20260322T100000Z", b"DTEND:20260323T010000Z")
+        rows = agenda.events(feed, date(2026, 3, 22), date(2026, 3, 25))
+        self.assertEqual([(r["day"], r["time"]) for r in rows], [("2026-03-22", "22:00"), ("2026-03-23", "→ 02:00")])
+        event = dict(start=dict(dateTime="2026-03-22T21:00:00Z"), end=dict(dateTime="2026-03-23T01:00:00Z"))
+        rows = google_events.rows(event, dict(backgroundColor="#fff"), date(2026, 3, 22), date(2026, 3, 25), False)
+        self.assertEqual([r["time"] for r in rows], ["22:00", "→ 02:00"])
+
+    def test_webcal(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(agenda, "CONFIG", Path(d)/"feeds"), \
+                patch.object(agenda, "CACHE", Path(d)), patch.object(agenda, "fetch", return_value=FEED) as fetch:
+            feeds = []
+            for url in ("webcal://p01.example.org/a", "WEBCALS://p01.example.org/b", "https://p01.example.org/a"):
+                agenda.add_feed(feeds, url, "Home", date(2026, 3, 1))
+            self.assertEqual([c.args[0] for c in fetch.call_args_list],
+                             ["https://p01.example.org/a", "https://p01.example.org/b"])
+
+    def test_google_cache(self):
+        """A failed sync shows what the calendars held last time, and says when to sign in again."""
+        def sync(token, action, item, start, end, result, store):
+            result["sources"].append(dict(name="Work"))
+            result["events"].append(dict(day=str(start), time="10:00", title="Review"))
+            if failure:
+                result["written"] = action == "save"
+                raise failure
+        failure = None
+        start, later = date(2026, 3, 1), date(2026, 5, 1)
+        with tempfile.TemporaryDirectory() as d, patch.object(agenda, "CONFIG", Path(d)/"feeds"), \
+                patch.object(agenda, "CACHE", Path(d)), patch.object(google_events, "sync", sync), \
+                patch("sys.stdin.readline", return_value="{}"):
+            token, cache = Path(d)/"token.json", Path(d)/"google.json"
+            token.write_text("{}")
+            self.assertEqual(agenda.agenda(start, "refresh")["error"], "")
+            self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
+            # sync() raises whatever `failure` is by then.
+            for failure, expired in ((OSError("offline"), False), (RefreshError("invalid_grant"), True),  # noqa: B007
+                                     (RefreshError("busy", retryable=True), False)):
+                result = agenda.agenda(start, "refresh")
+                self.assertEqual([e["title"] for e in result["events"]], ["Review"])
+                self.assertEqual(len(result["sources"]), 1)
+                self.assertEqual(result["expired"], expired)
+                self.assertTrue(result["connected"] and result["error"])
+                self.assertNotIn("invalid_grant", result["error"])
+            # A month never seen before is empty, not half a list.
+            self.assertEqual(agenda.agenda(later, "refresh")["events"], [])
+            self.assertTrue(agenda.agenda(start, "save")["written"])
+            agenda.agenda(start, "unlink")
+            self.assertFalse(token.exists() or cache.exists())
+
     def test_google_write(self):
         session = Mock()
         item = dict(title="Review", begin="2026-03-15 10:00", finish="2026-03-15 11:00")
@@ -152,7 +211,8 @@ class AgendaTests(unittest.TestCase):
 
     def test_holidays(self):
         start, end = date(2026, 5, 1), date(2026, 6, 12)
-        days = lambda *place: agenda.public_holidays(*place, start, end)
+        def days(*place):
+            return agenda.public_holidays(*place, start, end)
         for language, name in (("en", "National Day of the Third of May"), ("pl", "Święto Narodowe Trzeciego Maja"),
                                ("en_US", "National Day of the Third of May")):
             self.assertEqual(days("PL", language)["2026-05-03"], name)

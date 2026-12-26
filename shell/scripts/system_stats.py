@@ -226,6 +226,16 @@ def watch_game_mode():
     return bus.watch_name_owner(name, owner_changed)
 
 
+def watch_quiet_mode():
+    """mako's modes also change outside the bar, for example with a key binding."""
+    def changed(interface, props, invalidated):
+        if "Modes" in props or "Modes" in invalidated:
+            emit(quiet=True)
+
+    dbus.SessionBus().add_signal_receiver(changed, "PropertiesChanged", dbus.PROPERTIES_IFACE,
+                                          path="/fr/emersion/Mako", arg0="fr.emersion.Mako")
+
+
 class Stats:
     def __init__(self):
         self.network = Network()
@@ -235,8 +245,20 @@ class Stats:
         self.energy = None
         self.detail = ""
         self.last = {}
-        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (5, gpu),
+        # A reading wakes a sleeping card, and an open connection keeps it awake.
+        self.sleepers = nvml.sleepers()
+        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (30 if self.sleepers else 5, self.gpu),
                       "network": (5, self.network.read)}
+
+    def gpu(self):
+        if any(map(nvml.asleep, self.sleepers)):
+            nvml.close()
+            return {"asleep": True}
+        try:
+            return gpu()
+        finally:
+            if self.sleepers and self.detail not in ("gpu", "vram"):
+                nvml.close()
 
     def cpu(self):
         sample = cpu_sample()
@@ -246,8 +268,8 @@ class Stats:
         result = {"util": value, "temp": temperature()}
         if self.detail == "cpu" and value is not None:
             result["cores"] = [v for k, v in load.items() if k != "cpu"]
-            speeds = [float(l.split(":")[1]) for l in Path("/proc/cpuinfo").read_text().splitlines()
-                      if l.startswith("cpu MHz")]
+            speeds = [float(line.split(":")[1]) for line in Path("/proc/cpuinfo").read_text().splitlines()
+                      if line.startswith("cpu MHz")]
             if speeds:
                 result["ghz"] = round(sum(speeds) / len(speeds) / 1000, 2)
             try:
@@ -315,6 +337,7 @@ class Stats:
         self.loop = GLib.MainLoop()
         try:
             self.watcher = watch_game_mode()
+            watch_quiet_mode()
         except dbus.DBusException:
             emit(game=False)
         self.tick()

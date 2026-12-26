@@ -14,7 +14,6 @@ Ideas, not promises. Panels hold the details so that the bar stays compact.
 
 - Audio: meters, stereo test, device aliases, profiles and codecs, presets
 - Tray: pins, overflow, order, tooltips and scrolling
-- One shared set of panel parts: header, tabs, sections, device rows
 
 ## Maybe
 

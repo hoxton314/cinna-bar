@@ -20,6 +20,7 @@ Singleton {
     Connections {
         target: SystemStats
         function onGameChanged() { root.send("status"); }
+        function onQuietChanged() { root.send("status"); }
     }
     IpcHandler {
         target: "quiet"
@@ -47,8 +48,10 @@ Singleton {
         id: job
         stdout: StdioCollector {
             onStreamFinished: {
-                try { root.info = JSON.parse(text); }
-                catch (e) { root.info = {error: "Could not read gaming settings"}; }
+                let update = {error: "Could not read gaming settings"};
+                try { update = JSON.parse(text); } catch (e) {}
+                // A failure says nothing about the rest, so keep what is known.
+                root.info = Object.assign({}, root.info, update);
             }
         }
         onExited: if (root.pending.length) Qt.callLater(() => root.send(root.pending.shift()))

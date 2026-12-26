@@ -1,8 +1,13 @@
+import importlib
 import io
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
+
+import dbus
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "shell/scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -11,6 +16,8 @@ import nvml
 import system_stats as stats
 import wifi
 import wifi_agent
+
+app_icons = importlib.import_module("app-icons")
 
 
 class StatsTests(unittest.TestCase):
@@ -82,25 +89,89 @@ class StatsTests(unittest.TestCase):
         worker.tick()
         top.assert_called_once()
 
+    def test_sleeping_card(self):
+        """A laptop's card is only read while something else keeps it awake."""
+        with patch.object(nvml, "sleepers", return_value=["0000:01:00.0"]):
+            worker = stats.Stats()
+        self.assertEqual(worker.tasks["gpu"][0], 30)
+        with patch.object(stats, "gpu", return_value={"util": 1}) as read, patch.object(nvml, "close") as close:
+            with patch.object(nvml, "asleep", return_value=True):
+                self.assertEqual(worker.gpu(), {"asleep": True})
+            read.assert_not_called()
+            with patch.object(nvml, "asleep", return_value=False):
+                close.reset_mock()
+                self.assertEqual(worker.gpu(), {"util": 1})
+                close.assert_called_once()
+                worker.detail = "gpu"
+                worker.gpu()
+                close.assert_called_once()
+
+    def test_sleepers(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(nvml, "PROC", Path(d) / "gpus"), \
+                patch.object(nvml, "PCI", Path(d) / "pci"):
+            for card, status in (("0000:01:00.0", "Enabled (fine-grained)"), ("0000:0A:00.0", "Disabled by default")):
+                for folder in (nvml.PROC / card, nvml.PCI / card.lower() / "power"):
+                    folder.mkdir(parents=True)
+                (nvml.PROC / card / "power").write_text(f"Runtime D3 status:          {status}\nVideo Memory:  Active\n")
+                (nvml.PCI / card.lower() / "power/runtime_status").write_text("suspended\n")
+            self.assertEqual(nvml.sleepers(), ["0000:01:00.0"])
+            self.assertTrue(nvml.asleep("0000:0A:00.0"))
+            self.assertFalse(nvml.asleep("0000:99:00.0"))
+
+
+class ToolTests(unittest.TestCase):
+    def test_own_desktop_files_win(self):
+        def write(folder, name, icon, extra=""):
+            folder.mkdir(exist_ok=True)
+            (folder / name).write_text(f"[Desktop Entry]\nName=App\nIcon={icon}\n{extra}")
+        with tempfile.TemporaryDirectory() as d:
+            own, system = Path(d) / "own", Path(d) / "system"
+            write(own, "org.example.App.desktop", "mine")
+            write(system, "org.example.App.desktop", "theirs", "StartupWMClass=App-Window")
+            write(system, "other.desktop", "other", "StartupWMClass=org.example.app")
+            icons = app_icons.scan([str(own), str(system)])
+        self.assertEqual(icons["app"], "mine")
+        self.assertNotIn("app-window", icons)
+        self.assertEqual(icons["org.example.app"], "other")
+
+    def test_terminal_path(self):
+        def words(*args):
+            command = ["sh", str(SCRIPTS / "terminal.sh"), *args, "printf", "%s|"]
+            return subprocess.run(command, capture_output=True, text=True).stdout
+        self.assertEqual(words("yazi --debug", "/run/media/me/My stick"), "yazi|--debug|/run/media/me/My stick|")
+        self.assertEqual(words("btop", ""), "btop|")
+
 
 class WifiTests(unittest.TestCase):
     on = {"/dev": {"Device": {"Powered": True, "Mode": "station"}, "Station": {}}}
     off = {"/dev": {"Device": {"Powered": False, "Adapter": "/adapter"}}}
 
-    @patch.object(wifi, "busctl")
+    @patch.object(wifi, "call")
     def test_no_scan_when_off(self, call):
         with patch.object(wifi, "objects", return_value=self.off):
             self.assertFalse(wifi.cmd_list()["powered"])
             self.assertTrue(wifi.cmd_scan()["ok"])
         call.assert_not_called()
 
-    @patch.object(wifi, "busctl", side_effect=RuntimeError("No matching method"))
+    @patch.object(wifi, "call", side_effect=dbus.DBusException("gone", name="org.freedesktop.DBus.Error.UnknownMethod"))
     def test_power_race(self, call):
         with patch.object(wifi, "objects", side_effect=[self.on, self.off]):
             self.assertTrue(wifi.cmd_scan()["ok"])
         with patch.object(wifi, "objects", return_value=self.on):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(dbus.DBusException):
                 wifi.cmd_scan()
+
+    def test_messages(self):
+        """By name, in any language, and never with the text of the error."""
+        def error(name):
+            return dbus.DBusException("Hasło secret", name=name)
+        for name, connecting, text in [("net.connman.iwd.Failed", True, "Connection failed — wrong password?"),
+                                       ("net.connman.iwd.Failed", False, "Wi-Fi operation failed"),
+                                       ("net.connman.iwd.NoAgent", True, "Saved password is missing"),
+                                       ("org.freedesktop.DBus.Error.ServiceUnknown", False, "Wi-Fi service unavailable"),
+                                       ("com.example.Unknown", True, "Wi-Fi operation failed")]:
+            self.assertTrue(wifi.friendly(error(name), connecting).startswith(text), name)
+        self.assertNotIn("secret", wifi.friendly(ValueError("secret")))
 
     def test_passphrase_scope(self):
         agent = wifi_agent.Agent.__new__(wifi_agent.Agent)
@@ -111,7 +182,6 @@ class WifiTests(unittest.TestCase):
         self.assertEqual(agent.RequestPassphrase("/test", sender=":1.1"), "test")
         agent.Cancel("closed")
         self.assertFalse(agent.password)
-        self.assertNotIn("test", wifi.friendly("unknown error: test"))
 
 
 if __name__ == "__main__":

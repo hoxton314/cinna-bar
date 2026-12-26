@@ -32,15 +32,30 @@ def clients():
     return result
 
 
-def update(state, action, games, now):
+def mako():
+    """Identity of the running mako: a new one starts without modes. The bus id
+    makes it differ between logins, where the same names come back."""
+    try:
+        bus = dbus.SessionBus()
+        return bus.call_blocking(dbus.BUS_DAEMON_NAME, dbus.BUS_DAEMON_PATH, dbus.BUS_DAEMON_IFACE, "GetId", "", ()) \
+            + bus.get_name_owner("org.freedesktop.Notifications")
+    except dbus.DBusException:
+        return ""
+
+
+def update(state, action, games, now, session=""):
     active = bool(games)
+    error = ""
     try:
         quiet = MODE in run("makoctl", "mode").splitlines()
-        mako = True
+        found = True
     except (OSError, subprocess.SubprocessError):
-        quiet = mako = False
+        quiet = found = False
         if action in ("toggle", "off", "on", "30", "60", "today"):
             action = "status"
+    if found and session and state.get("session") == session and state.get("applied", quiet) != quiet:
+        # Switched outside the bar, for example with a key binding.
+        state.update(manual=quiet, until=0, override=active and not quiet)
     if action == "toggle":
         action = "off" if quiet else "on"
     if action in ("auto", "boost"):
@@ -56,15 +71,33 @@ def update(state, action, games, now):
         elif action == "today":
             state["until"] = datetime.combine(datetime.fromtimestamp(now).date() + timedelta(days=1),
                                                datetime.min.time()).timestamp()
-    elif mako and "manual" not in state:
+    elif found and "manual" not in state:
         state["manual"] = quiet
     if not active:
         state.pop("override", None)
     if state.get("until") and now >= state["until"]:
         state.update(manual=False, until=0)
     target = state.get("manual", False) or (active and state.get("auto", False) and not state.get("override"))
-    if mako and target != quiet:
-        run("makoctl", "mode", "-a" if target else "-r", MODE)
+    if found and target != quiet:
+        try:
+            run("makoctl", "mode", "-a" if target else "-r", MODE)
+        except (OSError, subprocess.SubprocessError):
+            target, error = quiet, "Could not switch quiet mode"
+    if found:
+        state.update(applied=target, session=session)
+    try:
+        boost(state, active)
+    except (OSError, subprocess.SubprocessError):
+        error = "Power profile unavailable"
+    if action == "hud":
+        try:
+            run("mangohudctl", "toggle", "no_display")
+        except (OSError, subprocess.SubprocessError):
+            error = "HUD unavailable · is a game with MangoHud running?"
+    return dict(state, quiet=found and target, mako=found, games=games, error=error)
+
+
+def boost(state, active):
     if active and state.get("boost"):
         if "previous" not in state:
             before = run("powerprofilesctl", "get")
@@ -75,9 +108,6 @@ def update(state, action, games, now):
         if run("powerprofilesctl", "get") == "performance":
             run("powerprofilesctl", "set", state["previous"])
         del state["previous"]
-    if action == "hud":
-        run("mangohudctl", "toggle", "no_display")
-    return dict(state, quiet=mako and target, mako=mako, games=games)
 
 
 def main(action):
@@ -85,10 +115,9 @@ def main(action):
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     before = state.copy()
     try:
-        games = clients()
-        result = update(state, action, games, time.time())
-    except (OSError, subprocess.SubprocessError, dbus.DBusException):
-        result = dict(state, error="Action unavailable · check mako, power profile or HUD")
+        result = update(state, action, clients(), time.time(), mako())
+    except (OSError, dbus.DBusException):
+        result = dict(error="GameMode is not responding · try again")
     if state != before:
         temp = STATE.with_suffix(".tmp")
         temp.write_text(json.dumps(state))

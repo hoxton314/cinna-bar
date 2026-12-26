@@ -37,18 +37,10 @@ Column {
             }
         }
     }
-    Row {
-        spacing: 6
-        Repeater {
-            model: root.tabs
-            PopupButton {
-                required property string modelData
-                width: (root.width + 6) / root.tabs.length - 6
-                label: ({"Ethernet":"\u{F0200} ","Wi-Fi":"\u{F05A9} ","VPN":"\u{F0582} "})[modelData] + modelData
-                filled: root.tab === modelData
-                onClicked: root.tab = modelData
-            }
-        }
+    PanelTabs {
+        entries: root.tabs.map(t => ({ key: t, label: ({ "Ethernet": "\u{F0200} ", "Wi-Fi": "\u{F05A9} ", "VPN": "\u{F0582} " })[t] + t }))
+        current: root.tab
+        onPicked: key => root.tab = key
     }
     Row {
         visible: root.tab === "VPN" && !!root.snapshot.tailscale

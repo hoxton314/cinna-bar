@@ -11,6 +11,8 @@ import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
+from private_bus import StrictObject
+
 NAME = "org.freedesktop.UDisks2"
 ROOT = "/org/freedesktop/UDisks2"
 B = ROOT + "/block_devices/"
@@ -72,7 +74,7 @@ CLEAR = {B + "dm_2d0": block("/dev/dm-0", 32 * 10**9, IdUsage="filesystem", IdTy
                              CryptoBackingDevice=dbus.ObjectPath(B + "fakec1")) | mounts(mount_dir)}
 
 
-class Node(dbus.service.Object):
+class Node(StrictObject):
     def later(self, action, ok):
         GLib.timeout_add(int(state["delay"] * 1000), lambda: (action(), ok()) and False)
 
@@ -106,7 +108,7 @@ class Node(dbus.service.Object):
         remove(stick)
 
 
-class Root(dbus.service.Object):
+class Root(StrictObject):
     @dbus.service.method("org.freedesktop.DBus.ObjectManager", out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
         return objects

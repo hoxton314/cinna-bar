@@ -2,24 +2,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 import ".."
 
-PopupWindow {
+PanelPopup {
     id: popup
-    required property Item anchorItem
-    anchor.item: anchorItem
-    anchor.rect.x: anchorItem.width / 2
-    anchor.rect.y: anchorItem.height + 10
-    anchor.gravity: Edges.Bottom
-    implicitWidth: 400
-    implicitHeight: body.implicitHeight + 24
-    visible: false
-    color: "transparent"
-    grabFocus: true
-
-    onVisibleChanged: if (visible) body.forceActiveFocus()
 
     property int tab: 0
     onTabChanged: list.contentY = 0
@@ -30,7 +17,6 @@ PopupWindow {
         nodes.filter(n => !n.isStream && !n.isSink),
         nodes.filter(n => n.isStream)
     ]
-    readonly property int tabCount: groups.filter(group => group.length).length
     readonly property var entries: groups[tab]
     onGroupsChanged: {
         if (!groups[tab].length) {
@@ -40,15 +26,6 @@ PopupWindow {
     }
 
     AudioRoutes { id: available; opened: popup.visible; nodes: popup.nodes }
-
-    component Label: Text {
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize - 3
-        color: Theme.foreground
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-    }
 
     component Channel: Rectangle {
         id: channel
@@ -79,13 +56,13 @@ PopupWindow {
                 if (channel.input) Pipewire.preferredDefaultAudioSource = channel.node;
                 else Pipewire.preferredDefaultAudioSink = channel.node;
             }
-            Label {
+            PanelText {
                 anchors { left: parent.left; leftMargin: 12; right: status.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 text: channel.title + (channel.media && channel.media !== channel.title ? " · " + channel.media : "")
                 color: select.containsMouse || channel.selected ? Theme.bright : Theme.foreground
                 font.weight: Font.DemiBold
             }
-            Label {
+            PanelText {
                 id: status
                 anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 text: channel.stream ? (channel.input ? "Recording" : "Playback")
@@ -105,37 +82,15 @@ PopupWindow {
                                  : (channel.audio?.muted ? "\u{F075F}" : "\u{F057E}")
             onClicked: if (channel.audio) channel.audio.muted = !channel.audio.muted
         }
-        Controls.Slider {
-            id: slider
+        PanelSlider {
             anchors { left: mute.right; right: percent.left; margins: 10; verticalCenter: mute.verticalCenter }
-            height: 30
-            padding: 0
             stepSize: 0.01
+            tint: channel.audio?.muted ? Theme.gray : channel.tint
+            groove: Theme.grayDark
             value: channel.audio?.volume ?? 0
             onMoved: if (channel.audio) channel.audio.volume = value
-            background: Rectangle {
-                y: (slider.height - height) / 2
-                width: slider.width
-                height: 6
-                radius: 3
-                color: Theme.grayDark
-                Rectangle {
-                    width: slider.visualPosition * parent.width
-                    height: parent.height
-                    radius: 3
-                    color: channel.audio?.muted ? Theme.gray : channel.tint
-                }
-            }
-            handle: Rectangle {
-                x: slider.visualPosition * (slider.width - width)
-                y: (slider.height - height) / 2
-                width: 14
-                height: 14
-                radius: 7
-                color: slider.pressed ? channel.tint : Theme.bright
-            }
         }
-        Label {
+        PanelText {
             id: percent
             anchors { right: parent.right; rightMargin: 12; verticalCenter: mute.verticalCenter }
             width: 42
@@ -145,69 +100,44 @@ PopupWindow {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.background
-        radius: Theme.radius
-        border.color: Theme.grayDark
-        Column {
-            id: body
-            x: 12
-            y: 12
-            width: parent.width - 24
-            spacing: 10
-            focus: true
-            Keys.onEscapePressed: popup.visible = false
-            Label {
-                height: 28
-                leftPadding: 4
-                text: "Sound"
-                color: Theme.bright
-                font.pixelSize: Theme.fontSize - 1
-                font.weight: Font.DemiBold
-            }
-            Row {
-                id: tabs
-                visible: popup.tabCount > 0
-                spacing: 8
+    panel: Column {
+        width: popup.implicitWidth - 28
+        spacing: 10
+        PanelHeader { title: "Sound" }
+        PanelTabs {
+            visible: entries.length > 0
+            entries: [
+                { key: 0, label: "\u{F057E} Output", tint: Theme.green },
+                { key: 1, label: "\u{F036C} Input", tint: Theme.purple },
+                { key: 2, label: "\u{F062E} Mixer" }
+            ].filter(tab => popup.groups[tab.key].length)
+            current: popup.tab
+            onPicked: key => popup.tab = key
+        }
+        Flickable {
+            id: list
+            width: parent.width
+            height: Math.min(contentHeight, 390, (popup.screen?.height ?? 800) * 0.55)
+            contentHeight: channels.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Controls.ScrollBar.vertical: Controls.ScrollBar { width: 6 }
+            Column {
+                id: channels
+                width: list.width - (list.contentHeight > list.height ? 8 : 0)
+                spacing: 6
                 Repeater {
-                    model: ["\u{F057E} Output", "\u{F036C} Input", "\u{F062E} Mixer"]
-                    PopupButton {
-                        required property string modelData
-                        required property int index
-                        visible: popup.groups[index].length > 0
-                        width: visible ? (body.width - tabs.spacing * (popup.tabCount - 1)) / popup.tabCount : 0
-                        label: modelData
-                        filled: popup.tab === index
-                        tint: [Theme.green, Theme.purple, Theme.accent][index]
-                        onClicked: popup.tab = index
-                    }
+                    // A new stream must not take the slider out of the user's hand.
+                    model: ScriptModel { values: popup.entries }
+                    Channel {}
                 }
-            }
-            Flickable {
-                id: list
-                width: parent.width
-                height: Math.min(contentHeight, 390, (popup.screen?.height ?? 800) * 0.55)
-                contentHeight: channels.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                Controls.ScrollBar.vertical: Controls.ScrollBar { width: 6 }
-                Column {
-                    id: channels
-                    width: list.width - (list.contentHeight > list.height ? 8 : 0)
-                    spacing: 6
-                    Repeater {
-                        model: popup.entries
-                        Channel {}
-                    }
-                    Label {
-                        visible: !popup.entries.length
-                        width: parent.width
-                        height: 72
-                        horizontalAlignment: Text.AlignHCenter
-                        color: Theme.gray
-                        text: "No audio devices or streams"
-                    }
+                PanelText {
+                    visible: !popup.entries.length
+                    width: parent.width
+                    height: 72
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.gray
+                    text: "No audio devices or streams"
                 }
             }
         }

@@ -67,7 +67,7 @@ style="width:95%;padding:.75rem;border-radius:8px;background:#1a1b26;border:1px 
 <h2>View and edit through Google</h2>
 <p>Google requires you to register an app the first time. If you already have a client file, skip to the last step.</p>
 <ol><li>Select a project and <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">enable the Google Calendar API</a>.</li>
-<li>Configure the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">consent screen</a>. In testing mode, add your address to the test users.</li>
+<li>Configure the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">consent screen</a>. In testing mode, add your address to the test users. Google then ends the sign-in after 7 days. The user type “Personal”, offered for some new projects, does not have this limit.</li>
 <li><a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noreferrer">Create an OAuth client</a> of type Desktop app and download the JSON.</li>
 <li>Select the downloaded file. It stays on this computer.</li></ol>
 <form method="post" enctype="multipart/form-data">

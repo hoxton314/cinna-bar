@@ -60,11 +60,11 @@ MouseArea {
             sinkAudio.muted = !sinkAudio.muted;
     }
 
-    onWheel: function (w) {
-        if (!sinkAudio) return;
-        const step = 0.01;
-        const v = sinkAudio.volume + (w.angleDelta.y > 0 ? step : -step);
-        sinkAudio.volume = Math.max(0, Math.min(1, v));
+    StepWheel {
+        onStep: direction => {
+            if (audio.sinkAudio)
+                audio.sinkAudio.volume = Math.max(0, Math.min(1, audio.sinkAudio.volume - direction * 0.01));
+        }
     }
 
     Row {

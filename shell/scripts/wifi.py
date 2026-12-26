@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""iwd helper for the Quickshell Wi-Fi popup (D-Bus via busctl and a temporary agent).
+"""iwd helper for the Quickshell Wi-Fi popup, over D-Bus.
 
 This box runs iwd (no NetworkManager), so Quickshell's Networking module can't
 drive it. Every command prints exactly one JSON object on stdout.
@@ -18,27 +18,24 @@ import json
 import subprocess
 import sys
 
+import dbus
+
 SVC = "net.connman.iwd"
 IFACE = "net.connman.iwd."
 
 
-def busctl(*args, timeout=30):
-    r = subprocess.run(["busctl", "--system", "--json=short", *args],
-                       capture_output=True, text=True, timeout=timeout)
-    if r.returncode != 0:
-        raise RuntimeError(r.stderr.strip() or "busctl failed")
-    return json.loads(r.stdout)["data"] if r.stdout.strip() else None
+def call(path, interface, method, *args, timeout=30):
+    proxy = dbus.SystemBus().get_object(SVC, path, introspect=False)
+    return getattr(dbus.Interface(proxy, interface), method)(*args, timeout=timeout)
 
 
 def objects():
-    data = busctl("call", SVC, "/", "org.freedesktop.DBus.ObjectManager",
-                  "GetManagedObjects")[0]
+    data = call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
     out = {}
     for path, ifaces in data.items():
         for iface, props in ifaces.items():
             if iface.startswith(IFACE):
-                out.setdefault(path, {})[iface[len(IFACE):]] = {
-                    k: v["data"] for k, v in props.items()}
+                out.setdefault(str(path), {})[iface[len(IFACE):]] = props
     return out
 
 
@@ -78,8 +75,7 @@ def cmd_list():
     }
     if not res["powered"] or not station:
         return res
-    ordered = busctl("call", SVC, dev_path, IFACE + "Station",
-                     "GetOrderedNetworks")[0]
+    ordered = call(dev_path, IFACE + "Station", "GetOrderedNetworks")
     for path, signal in ordered:
         net = objs.get(path, {}).get("Network")
         if not net:
@@ -112,9 +108,9 @@ def cmd_scan():
     if not station_ready(objs, dev_path) or objs[dev_path]["Station"].get("Scanning"):
         return {"ok": True}
     try:
-        busctl("call", SVC, dev_path, IFACE + "Station", "Scan")
-    except RuntimeError as e:
-        if "InProgress" not in str(e) and "Busy" not in str(e):
+        call(dev_path, IFACE + "Station", "Scan")
+    except dbus.DBusException as e:
+        if not (e.get_dbus_name() or "").endswith((".InProgress", ".Busy")):
             # Power may have changed between GetManagedObjects and Scan.
             if station_ready(objects(), dev_path):
                 raise
@@ -133,18 +129,18 @@ def interactive_connect(target, hidden=False):
 
 
 def cmd_connect(path):
-    busctl("call", SVC, path, IFACE + "Network", "Connect", timeout=45)
+    call(path, IFACE + "Network", "Connect", timeout=45)
     return {"ok": True}
 
 
 def cmd_disconnect():
     dev_path, _ = station_device(objects())
-    busctl("call", SVC, dev_path, IFACE + "Station", "Disconnect")
+    call(dev_path, IFACE + "Station", "Disconnect")
     return {"ok": True}
 
 
 def cmd_forget(path):
-    busctl("call", SVC, path, IFACE + "KnownNetwork", "Forget")
+    call(path, IFACE + "KnownNetwork", "Forget")
     return {"ok": True}
 
 
@@ -152,32 +148,36 @@ def cmd_power(state):
     dev_path, _ = station_device(objects())
     if state == "on":
         subprocess.run(["rfkill", "unblock", "wlan"], capture_output=True)
-    busctl("set-property", SVC, dev_path, IFACE + "Device", "Powered", "b",
-           "true" if state == "on" else "false")
+    call(dev_path, dbus.PROPERTIES_IFACE, "Set", IFACE + "Device", "Powered",
+         dbus.Boolean(state == "on", variant_level=1))
     return {"ok": True}
 
 
-def friendly(err):
-    e = err.lower()
-    if "invalidformat" in e or "invalid format" in e:
-        return "Invalid password format"
-    if "failed" in e and ("passphrase" in e or "authentication" in e):
-        return "Wrong password"
-    if "operation failed" in e or "net.connman.iwd.failed" in e:
+MESSAGES = {
+    "InvalidFormat": "Invalid password format",
+    "Aborted": "Connection aborted",
+    "NotFound": "Network not found",
+    "NotConnected": "Not connected",
+    "NotSupported": "This network is not supported",
+    "NoAgent": "Saved password is missing · forget the network and connect again",
+    "Timeout": "Timed out",
+    "NoReply": "Timed out",
+    "TimedOut": "Timed out",
+    "NotAvailable": "Wi-Fi is not ready · try again",
+    "ServiceUnknown": "Wi-Fi service unavailable",
+    "NameHasNoOwner": "Wi-Fi service unavailable",
+    "Busy": "Wi-Fi is busy",
+    "InProgress": "Wi-Fi is busy",
+    "AccessDenied": "Permission denied",
+}
+
+
+def friendly(error, connecting=False):
+    """iwd tells errors apart by name. Their messages say no more, and may quote what was sent."""
+    name = (getattr(error, "get_dbus_name", str)() or "").rpartition(".")[2]
+    if name == "Failed" and connecting:
         return "Connection failed — wrong password?"
-    if "aborted" in e:
-        return "Connection aborted"
-    if "notfound" in e or "not found" in e:
-        return "Network not found"
-    if "timeout" in e or "timed out" in e:
-        return "Timed out"
-    if "noreply" in e:
-        return "Timed out"
-    if "notavailable" in e or "serviceunknown" in e:
-        return "Wi-Fi service unavailable"
-    if "busy" in e or "inprogress" in e:
-        return "Wi-Fi is busy"
-    return "Wi-Fi operation failed"
+    return MESSAGES.get(name, "Wi-Fi operation failed")
 
 
 def main(argv):
@@ -195,7 +195,7 @@ def main(argv):
     try:
         out = handlers[cmd](*args)
     except Exception as e:  # report every failure as JSON for the UI
-        out = {"ok": False, "error": friendly(str(e))}
+        out = {"ok": False, "error": friendly(e, cmd.startswith("connect"))}
     print(json.dumps(out))
 
 

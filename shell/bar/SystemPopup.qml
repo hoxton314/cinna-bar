@@ -42,12 +42,9 @@ PanelPopup {
     panel: Column {
         width: popup.implicitWidth - 28
         spacing: 12
-        Item {
-            width: parent.width
-            height: 26
-            PanelText { height: 26; text: "System Monitor"; font.bold: true; color: Theme.bright; font.pixelSize: 16 }
+        PanelHeader {
+            title: "System Monitor"
             PopupButton {
-                anchors.right: parent.right
                 readonly property string command: popup.tab === "gpu" ? "gpu" : "cpu"
                 visible: Config.has(Config.program(command))
                 label: Config.label(command) + " ↗"
@@ -57,25 +54,15 @@ PanelPopup {
                 }
             }
         }
-        Row {
-            spacing: 6
-            Repeater {
-                id: tabs
-                model: [
-                    { key: "cpu", title: "\u{F035B} CPU" },
-                    { key: "ram", title: "\u{F061A} Memory" },
-                    { key: "gpu", title: "\u{F08AE} GPU" },
-                    { key: "processes", title: "\u{F0493} Processes" }
-                ].filter(t => t.key !== "gpu" || popup.gpu.util !== undefined || popup.tab === "gpu")
-                PopupButton {
-                    required property var modelData
-                    width: 450 / Math.max(tabs.count, 1) - 6
-                    label: modelData.title
-                    filled: popup.tab === modelData.key
-                    tint: filled ? popup.tint : Theme.accent
-                    onClicked: popup.tab = modelData.key
-                }
-            }
+        PanelTabs {
+            entries: [
+                { key: "cpu", label: "\u{F035B} CPU", tint: Theme.purple },
+                { key: "ram", label: "\u{F061A} Memory", tint: Theme.yellow },
+                { key: "gpu", label: "\u{F08AE} GPU", tint: Theme.green },
+                { key: "processes", label: "\u{F0493} Processes" }
+            ].filter(t => t.key !== "gpu" || popup.gpu.util !== undefined || popup.gpu.asleep || popup.tab === "gpu")
+            current: popup.tab
+            onPicked: key => popup.tab = key
         }
         Column {
             visible: popup.tab !== "processes"
@@ -102,7 +89,7 @@ PanelPopup {
                 radius: 8
                 PanelText {
                     x: 12; y: 10
-                    text: popup.tab === "gpu" ? popup.gpu.name || "GPU offline"
+                    text: popup.tab === "gpu" ? popup.gpu.name || (popup.gpu.asleep ? "GPU asleep" : "GPU offline")
                         : popup.tab === "ram" ? (SystemStats.ram.ttMem || "Memory").split(" (")[0] : "CPU" + (Config.powerProfiles ? " · " + popup.profile : "")
                     width: 338
                     color: Theme.bright

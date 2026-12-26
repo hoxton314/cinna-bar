@@ -5,6 +5,8 @@ from urllib.parse import quote
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import AuthorizedSession
 
+from event_days import ALL_DAY, label
+
 API = "https://www.googleapis.com/calendar/v3"
 SCOPES = ["https://www.googleapis.com/auth/calendar.events",
           "https://www.googleapis.com/auth/calendar.calendarlist.readonly"]
@@ -55,7 +57,7 @@ def rows(event, calendar, start, end, writable):
     day = max(start, first)
     while day <= max(first, last) and day < end:
         row = dict(day=str(day), title=event.get("summary", "Busy"), color=calendar["backgroundColor"],
-                   time=a.strftime("%H:%M") if timed and day == first else "All day")
+                   time=label(a, b, day) if timed else ALL_DAY)
         if timed and writable and event.get("eventType", "default") == "default":
             row.update(id=event["id"], calendar=calendar["id"], etag=event["etag"],
                        begin=a.strftime("%Y-%m-%d %H:%M"), finish=b.strftime("%Y-%m-%d %H:%M"))

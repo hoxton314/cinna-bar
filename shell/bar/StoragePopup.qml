@@ -22,11 +22,9 @@ PanelPopup {
         width: popup.implicitWidth - 28
         spacing: 12
 
-        Item {
-            width: parent.width
-            height: 26
-            PanelText { height: 26; text: "Storage"; font.bold: true; color: Theme.bright; font.pixelSize: 16 }
-            PopupButton { anchors.right: parent.right; label: "Files ↗"; onClicked: popup.browse(Quickshell.env("HOME")) }
+        PanelHeader {
+            title: "Storage"
+            PopupButton { label: "Files ↗"; onClicked: popup.browse(Quickshell.env("HOME")) }
         }
         PanelText {
             visible: text !== ""

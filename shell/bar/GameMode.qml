@@ -43,10 +43,9 @@ MouseArea {
                 visible: !!gm.info.mako
                 width: parent.width
                 spacing: 12
-                Item {
-                    width: parent.width; height: 24
-                    PanelText { text: "Do not disturb"; color: Theme.bright; font.bold: true; font.pixelSize: 16 }
-                    PopupSwitch { anchors.right: parent.right; checked: !!gm.info.quiet; onToggled: GameService.send("toggle") }
+                PanelHeader {
+                    title: "Do not disturb"
+                    PopupSwitch { checked: !!gm.info.quiet; onToggled: GameService.send("toggle") }
                 }
                 Row {
                     spacing: 6
