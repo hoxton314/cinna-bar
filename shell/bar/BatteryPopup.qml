@@ -8,6 +8,11 @@ PanelPopup {
     readonly property var devices: HidBatteryService.devices.concat(BtBatteryService.devices).filter(d => d.percentage >= 0)
     property double now: Date.now()/1000
     Timer { running: popup.visible; triggeredOnStart: true; interval: 15000; repeat: true; onTriggered: popup.now = Date.now()/1000 }
+    // The estimate is rough, so one unit is enough.
+    function duration(minutes) {
+        const [value, unit] = minutes < 90 ? [minutes, "min"] : minutes < 2880 ? [minutes / 60, "hour"] : [minutes / 1440, "day"];
+        return Math.round(value) + " " + unit + (unit === "min" ? "" : "s");
+    }
     onDevicesChanged: if (!devices.length) visible = false
     panel: Column {
         spacing: 10
@@ -40,7 +45,7 @@ PanelPopup {
                     PanelText {
                         color: card.age >= 5 ? Theme.orange : Theme.gray
                         text: (card.age >= 5 ? "Stale · " : "") + (card.age ? card.age + " min ago" : "Just read")
-                            + (card.modelData.remaining && card.age < 5 ? " · ~" + card.modelData.remaining + " min left" : "")
+                            + (card.modelData.remaining && card.age < 5 ? " · ~" + popup.duration(card.modelData.remaining) + " left" : "")
                     }
                 }
             }

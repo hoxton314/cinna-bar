@@ -18,8 +18,9 @@ class BatteryState:
             if pct < 0:
                 continue
             key = d.get("address") or d["name"]
-            # Start of this discharge, and the lowest reading since then.
-            start, first, low = self.history.get(key, (now, pct, pct))
+            # Start of this discharge, and the lowest reading since then. A new
+            # device counts as full before, so a low one alerts at once.
+            start, first, low = self.history.get(key, (now, pct, 101))
             if d.get("charging") or pct >= low + WOBBLE or now - start > 86400:
                 start, first, low = now, pct, pct
             else:
