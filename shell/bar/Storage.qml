@@ -43,7 +43,8 @@ MouseArea {
         target: storage
         show: storage.containsMouse && !popup.visible
         text: StorageService.drives.map(d => [d.failing ? d.name + ": failing!" : ""].concat(
-            d.volumes.filter(v => v.usage.total && v.mounts[0] !== "/boot").map(v =>
+            // Nobody needs /boot here, except when it is what turns the icon orange.
+            d.volumes.filter(v => v.usage.total && (v.mounts[0] !== "/boot" || v.usage.percent >= 90)).map(v =>
                 StorageService.title(v) + ": " + v.usage.percent + "% · " + StorageService.size(v.usage.free) + " free"))
             .filter(line => line).join("\n")).filter(lines => lines).join("\n")
     }
