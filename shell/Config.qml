@@ -33,11 +33,13 @@ Singleton {
         theme: {
             background: "#1a1b26", foreground: "#a9b1d6", accent: "#7aa2f7", bright: "#c0caf5",
             cyan: "#7dcfff", green: "#9ece6a", yellow: "#e0af68", orange: "#ff9e64",
-            red: "#f7768e", purple: "#bb9af7", gray: "#787c99", grayDark: "#565a6e",
+            red: "#f7768e", purple: "#bb9af7", gray: "#8a8eac", grayDark: "#565a6e",
             pill: "#232433", pillActive: "#7b9ff1", pillActiveText: "#141215",
             barHeight: 40, radius: 10, fontFamily: "JetBrainsMono Nerd Font", fontSize: 16
         }
     })
+    // Smallest values that leave a readable bar. Zero is fine for the rest.
+    readonly property var minimums: ({ barHeight: 20, fontSize: 8 })
     readonly property var moduleNames: ["tray", "notifications", "displays", "power-profile", "network",
         "bluetooth", "audio", "microphone", "batteries", "gpu", "cpu", "storage", "clock"]
 
@@ -66,8 +68,8 @@ Singleton {
                 errors.push("wrong type of " + name);
             else if (typeof old === "string" && old[0] === "#" && !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))
                 errors.push(name + " is not a #rrggbb colour");
-            else if (typeof old === "number" && !(Number.isInteger(value) && value >= 0 && value <= 200))
-                errors.push(name + " is out of range");
+            else if (typeof old === "number" && !(Number.isInteger(value) && value >= (minimums[key] ?? 0) && value <= 200))
+                errors.push(name + " is out of range (" + (minimums[key] ?? 0) + "–200)");
             else result[key] = value;
         }
         return result;
@@ -114,6 +116,16 @@ Singleton {
         onLoaded: root.apply(text())
         onLoadFailed: root.apply("")
     }
+    // A folder that does not exist cannot be watched, so a first config.json
+    // would go unnoticed.
+    Process {
+        command: ["mkdir", "-p", file.path.slice(0, file.path.lastIndexOf("/"))]
+        running: true
+        onExited: {
+            file.watchChanges = false;
+            file.watchChanges = true;
+        }
+    }
 
     // --- Optional tools and services ----------------------------------------
     property var installed: []
@@ -135,15 +147,22 @@ Singleton {
         if (!has(program(key))) return;
         const command = settings.commands[key];
         Quickshell.execDetached(typeof command === "string"
-            ? ["sh", Quickshell.shellPath("scripts/terminal.sh"), command].concat(settings.terminal)
+            ? ["sh", Quickshell.shellPath("scripts/terminal.sh"), command, args.join(" ")].concat(settings.terminal)
             : command.concat(args));
     }
 
     Process {
         id: detect
-        command: ["sh", Quickshell.shellPath("scripts/detect.sh")].concat(root.wanted)
-        running: true
+        property var looked: null
+        // Not a binding: that would still hold the old names in onWantedChanged.
+        function look() {
+            looked = root.wanted;
+            command = ["sh", Quickshell.shellPath("scripts/detect.sh")].concat(looked);
+            running = true;
+        }
+        Component.onCompleted: look()
+        onExited: if (looked !== root.wanted) look()
         stdout: StdioCollector { onStreamFinished: root.installed = text.trim().split("\n") }
     }
-    onWantedChanged: if (!detect.running) detect.running = true
+    onWantedChanged: if (!detect.running) detect.look()
 }
