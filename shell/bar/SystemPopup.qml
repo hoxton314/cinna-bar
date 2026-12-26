@@ -66,7 +66,7 @@ PanelPopup {
                     { key: "ram", title: "\u{F061A} Memory" },
                     { key: "gpu", title: "\u{F08AE} GPU" },
                     { key: "processes", title: "\u{F0493} Processes" }
-                ].filter(t => t.key !== "gpu" || popup.gpu.util !== undefined || popup.tab === "gpu")
+                ].filter(t => t.key !== "gpu" || popup.gpu.util !== undefined || popup.gpu.asleep || popup.tab === "gpu")
                 PopupButton {
                     required property var modelData
                     width: 450 / Math.max(tabs.count, 1) - 6
@@ -102,7 +102,7 @@ PanelPopup {
                 radius: 8
                 PanelText {
                     x: 12; y: 10
-                    text: popup.tab === "gpu" ? popup.gpu.name || "GPU offline"
+                    text: popup.tab === "gpu" ? popup.gpu.name || (popup.gpu.asleep ? "GPU asleep" : "GPU offline")
                         : popup.tab === "ram" ? (SystemStats.ram.ttMem || "Memory").split(" (")[0] : "CPU" + (Config.powerProfiles ? " · " + popup.profile : "")
                     width: 338
                     color: Theme.bright

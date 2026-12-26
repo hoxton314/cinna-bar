@@ -245,8 +245,20 @@ class Stats:
         self.energy = None
         self.detail = ""
         self.last = {}
-        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (5, gpu),
+        # A reading wakes a sleeping card, and an open connection keeps it awake.
+        self.sleepers = nvml.sleepers()
+        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (30 if self.sleepers else 5, self.gpu),
                       "network": (5, self.network.read)}
+
+    def gpu(self):
+        if any(map(nvml.asleep, self.sleepers)):
+            nvml.close()
+            return {"asleep": True}
+        try:
+            return gpu()
+        finally:
+            if self.sleepers and self.detail not in ("gpu", "vram"):
+                nvml.close()
 
     def cpu(self):
         sample = cpu_sample()

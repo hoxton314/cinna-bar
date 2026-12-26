@@ -1,7 +1,11 @@
 """The few NVML readings the bar needs, over one connection kept open."""
 import ctypes as c
+from pathlib import Path
+import re
 
 library = None
+PROC = Path("/proc/driver/nvidia/gpus")
+PCI = Path("/sys/bus/pci/devices")
 UNSUPPORTED = 3
 
 
@@ -47,6 +51,30 @@ def read(index):
             number("nvmlDeviceGetFanSpeed", device)]
 
 
+def sleepers():
+    """Cards the driver may power down when idle, as in most laptops."""
+    def allowed(card):
+        try:
+            return re.search(r"^Runtime D3 status:\s+Enabled", (card / "power").read_text(), re.MULTILINE)
+        except OSError:
+            return False
+    return [card.name for card in PROC.glob("*") if allowed(card)]
+
+
+def asleep(card):
+    try:
+        return (PCI / card.lower() / "power/runtime_status").read_text().strip() == "suspended"
+    except OSError:
+        return False
+
+
+def close():
+    global library
+    if library is not None:
+        library.nvmlShutdown()
+        library = None
+
+
 def cards():
     """Rows in the order of system_stats' nvidia-smi query."""
     global library
@@ -59,7 +87,5 @@ def cards():
         return [read(i) for i in range(count.value)]
     except (OSError, AttributeError):
         # Driver updated or reset. Start over next time.
-        if library is not None:
-            library.nvmlShutdown()
-        library = None
+        close()
         raise

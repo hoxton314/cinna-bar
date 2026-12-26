@@ -8,7 +8,8 @@ Item {
 
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
-    readonly property bool available: SystemStats.gpu.util !== undefined
+    readonly property bool asleep: !!SystemStats.gpu.asleep // powered down by the driver
+    readonly property bool available: SystemStats.gpu.util !== undefined || asleep
 
     Pill {
         id: pill
@@ -17,20 +18,22 @@ Item {
             glyph: "\u{F08AE}"
             glyphColor: Theme.purple
             metric: "gpu"
-            value: (SystemStats.gpu.util ?? "–") + "%"
+            value: gpu.asleep ? "asleep" : (SystemStats.gpu.util ?? "–") + "%"
             tooltip: SystemStats.gpu.ttUtil || ""
             command: "gpu"
         }
-        Divider {}
+        Divider { visible: !gpu.asleep }
         StatItem {
+            visible: !gpu.asleep
             glyph: "\u{F10C3}"
             metric: "gpu"
             value: (SystemStats.gpu.temp ?? "–") + "°"
             tooltip: SystemStats.gpu.ttUtil || ""
             command: "gpu"
         }
-        Divider {}
+        Divider { visible: !gpu.asleep }
         StatItem {
+            visible: !gpu.asleep
             glyph: "\u{F061A}"
             metric: "vram"
             value: (SystemStats.gpu.mem ?? "–")
