@@ -32,6 +32,35 @@ class LevelTests(unittest.TestCase):
         self.assertTrue(0 < storage.usage("/")["percent"] <= 100)
 
 
+class AlertTests(unittest.TestCase):
+    def drive(self, percent, **more):
+        return dict(dict(id="sda", name="Disk", removable=False, failing=False, volumes=[dict(
+            uuid="u1", device="/dev/sda1", label="", mounts=["/"], usage=dict(percent=percent, readonly=False, free=45.2e9))]), **more)
+
+    def test_once_for_each_limit(self):
+        known, seen = {}, []
+        for percent in (89, 90, 91, 89, 90, 95, 96, 94, 95, 80, 92):
+            messages, known = storage.alerts([self.drive(percent)], known)
+            seen += [(percent, title) for title, *_ in messages]
+        self.assertEqual(seen, [(percent, f"The system drive is {percent}% full") for percent in (90, 95, 92)])
+        self.assertEqual(storage.alerts([self.drive(91)], {})[0][0][1], "45 GB free")
+
+    def test_failing(self):
+        messages, known = storage.alerts([self.drive(10, failing=True)], {})
+        self.assertEqual(messages, [("Disk reports a failure", "Back up your data", "critical")])
+        self.assertEqual(storage.alerts([self.drive(10, failing=True)], known)[0], [])
+
+    def test_quiet_about_the_rest(self):
+        for drive in (self.drive(99, removable=True), self.drive(99, volumes=[]),
+                      self.drive(99, volumes=[dict(self.drive(99)["volumes"][0], usage=dict(percent=100, readonly=True, free=0))])):
+            self.assertEqual(storage.alerts([drive], {})[0], [])
+        self.assertEqual(storage.alerts([], {"u1": 90}), ([], {"u1": 90}), "a drive that is not there is not forgotten")
+
+    def test_size(self):
+        self.assertEqual([storage.size(n) for n in (0, 999, 1234, 9.4e9, 45.2e9, 2e12)],
+                         ["0 B", "999 B", "1 kB", "9.4 GB", "45 GB", "2.0 TB"])
+
+
 class WorkerTests(unittest.TestCase):
     """The real worker against a fake UDisks on a private bus."""
 
@@ -39,7 +68,9 @@ class WorkerTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         address = f"unix:path={self.folder.name}/bus"
-        self.env = os.environ | dict(DBUS_SYSTEM_BUS_ADDRESS=address, PYTHONDONTWRITEBYTECODE="1")
+        self.env = os.environ | dict(DBUS_SYSTEM_BUS_ADDRESS=address, PYTHONDONTWRITEBYTECODE="1",
+                                     # No messages to the user of this computer.
+                                     XDG_STATE_HOME=self.folder.name, DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
         self.spawn("dbus-daemon", "--session", "--nofork", "--print-address", "--address=" + address).stdout.readline()
         self.spawn(sys.executable, str(Path(__file__).with_name("fake_udisks.py")), self.folder.name).stdout.readline()
         self.worker = self.spawn(sys.executable, str(SCRIPTS / "storage.py"))
