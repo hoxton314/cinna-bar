@@ -20,60 +20,57 @@ import configparser
 import glob
 import json
 import os
-import sys
 
+# The user's own files come first and replace system ones with the same name.
 DIRS = [
-    "/usr/share/applications",
-    "/usr/local/share/applications",
     os.path.expanduser("~/.local/share/applications"),
-    "/var/lib/flatpak/exports/share/applications",
     os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+    "/var/lib/flatpak/exports/share/applications",
+    "/usr/local/share/applications",
+    "/usr/share/applications",
 ]
 
-icon_map: dict[str, str] = {}
 
+def scan(dirs) -> dict[str, str]:
+    ids: dict[str, str] = {}
+    classes: dict[str, str] = {}
+    seen = set()
 
-def add(key: str, icon: str) -> None:
-    if not key or not icon:
-        return
-    key = key.strip().lower()
-    # First writer wins, but prefer a StartupWMClass match if one shows up later
-    # (handled by passing prefer=True for those).
-    if key and key not in icon_map:
-        icon_map[key] = icon
+    def add(icons: dict[str, str], key: str) -> None:
+        key = key.strip().lower()
+        if key:
+            icons.setdefault(key, icon)
 
+    for folder in dirs:
+        for path in sorted(glob.glob(os.path.join(folder, "*.desktop"))):
+            base = os.path.basename(path)[: -len(".desktop")]
+            if base in seen:
+                continue
+            try:
+                cp = configparser.ConfigParser(interpolation=None, strict=False)
+                cp.read(path, encoding="utf-8")
+            except Exception:
+                continue
+            if not cp.has_section("Desktop Entry"):
+                continue
+            entry = cp["Desktop Entry"]
+            icon = (entry.get("Icon") or "").strip()
+            if not icon:
+                continue
+            seen.add(base)
+            add(ids, base)
+            add(ids, base.split(".")[-1])
+            # Reverse-DNS ids also get their dotted prefixes as keys, so a window
+            # whose app-id differs only in the last segment still matches
+            # (Godot reports org.godotengine.Editor; the id is org.godotengine.Godot).
+            parts = base.split(".")
+            while len(parts) > 2:
+                parts.pop()
+                add(ids, ".".join(parts))
+            add(classes, entry.get("StartupWMClass") or "")
+    # StartupWMClass is the most authoritative window-class match.
+    return ids | classes
 
-def add_pref(key: str, icon: str) -> None:
-    if not key or not icon:
-        return
-    icon_map[key.strip().lower()] = icon
-
-
-for d in DIRS:
-    for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
-        try:
-            cp = configparser.ConfigParser(interpolation=None, strict=False)
-            cp.read(path, encoding="utf-8")
-        except Exception:
-            continue
-        if not cp.has_section("Desktop Entry"):
-            continue
-        e = cp["Desktop Entry"]
-        icon = (e.get("Icon") or "").strip()
-        if not icon:
-            continue
-        base = os.path.basename(path)[: -len(".desktop")]
-        add(base, icon)
-        add(base.split(".")[-1], icon)
-        # Reverse-DNS ids also get their dotted prefixes as keys, so a window
-        # whose app-id differs only in the last segment still matches
-        # (Godot reports org.godotengine.Editor; the id is org.godotengine.Godot).
-        parts = base.split(".")
-        while len(parts) > 2:
-            parts.pop()
-            add(".".join(parts), icon)
-        # StartupWMClass is the most authoritative window-class match.
-        add_pref((e.get("StartupWMClass") or "").strip(), icon)
 
 ICON_ROOTS = [
     os.path.expanduser("~/.local/share/icons/hicolor"),
@@ -107,10 +104,11 @@ def find_file(name: str) -> str:
     return ""
 
 
-files = {}
-for name in set(icon_map.values()):
-    f = find_file(name)
-    if f:
-        files[name] = f
+def main() -> None:
+    icons = scan(DIRS)
+    files = {name: path for name in set(icons.values()) if (path := find_file(name))}
+    print(json.dumps({"icons": icons, "files": files}))
 
-print(json.dumps({"icons": icon_map, "files": files}))
+
+if __name__ == "__main__":
+    main()
