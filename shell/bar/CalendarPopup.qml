@@ -21,6 +21,8 @@ PanelPopup {
         if (days[date]) rows.unshift({ time: "Holiday", title: days[date] });
         return rows;
     }
+    // Feeds name a colour of the theme, Google sends its own.
+    function tint(color) { return Theme[color] ?? color; }
     function key(d) { return Qt.formatDate(d, "yyyy-MM-dd"); }
     function day(i) { return new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12); }
     function shift(n) { selected = new Date(first.getFullYear(), first.getMonth() + n, 1, 12); }
@@ -146,7 +148,7 @@ PanelPopup {
                         font.pixelSize: cell.col ? 14 : 11
                         font.bold: cell.chosen
                         color: cell.chosen ? Theme.background
-                             : !cell.col || cell.dateValue.getMonth() !== popup.first.getMonth() ? Theme.grayDark
+                             : !cell.col || cell.dateValue.getMonth() !== popup.first.getMonth() ? Theme.gray
                              : cell.holiday ? Theme.orange : cell.col > 5 ? Theme.purple : Theme.bright
                     }
                     Rectangle {
@@ -173,7 +175,7 @@ PanelPopup {
                 id: entry
                 required property var modelData
                 spacing: 8
-                PanelText { width: 66; height: 28; color: entry.modelData.color || Theme.cyan; text: entry.modelData.time }
+                PanelText { width: 66; height: 28; color: entry.modelData.color ? popup.tint(entry.modelData.color) : Theme.cyan; text: entry.modelData.time }
                 PanelText { width: entry.modelData.id ? 236 : 304; height: 28; text: entry.modelData.title }
                 PopupButton { visible: !!entry.modelData.id; label: "Edit"; onClicked: popup.edit(entry.modelData) }
             }
@@ -215,11 +217,11 @@ PanelPopup {
                     height: 32
                     id: source
                     required property var modelData
-                    PanelText { width: 270; height: 26; text: source.modelData.name; color: source.modelData.color }
+                    PanelText { width: 270; height: 26; text: source.modelData.name; color: popup.tint(source.modelData.color) }
                     ConfirmButton { visible: !!source.modelData.id; actionText: "Remove"; onConfirmed: popup.load("remove", source.modelData) }
                 }
             }
-            PanelText { text: "Read-only ICS · name and HTTPS link"; color: Theme.gray }
+            PanelText { text: "Read-only ICS · name and https or webcal link"; color: Theme.gray }
             Row {
                 spacing: 6
                 CalendarField { id: feedName; width: 100 }
@@ -235,8 +237,8 @@ PanelPopup {
                 PopupButton { label: "+ Time zone"; onClicked: popup.load("zone", {name:zone.text}) }
             }
             PopupButton {
-                visible: !popup.agenda.google && !GooglePairing.running
-                label: "Connect Google Calendar ↗"
+                visible: (!popup.agenda.google || !!popup.agenda.expired) && !GooglePairing.running
+                label: popup.agenda.expired ? "Sign in to Google again ↗" : "Connect Google Calendar ↗"
                 onClicked: GooglePairing.start()
             }
             Row {
@@ -246,7 +248,7 @@ PanelPopup {
                 PopupButton { label: "Cancel"; onClicked: GooglePairing.cancel() }
             }
             PanelText {
-                visible: !!GooglePairing.error && !popup.agenda.google
+                visible: !!GooglePairing.error && (!popup.agenda.google || !!popup.agenda.expired)
                 text: GooglePairing.error; color: Theme.orange; width: 378; wrapMode: Text.Wrap
             }
             ConfirmButton { visible: !!popup.agenda.google; actionText: "Disconnect Google"; onConfirmed: popup.load("unlink") }
