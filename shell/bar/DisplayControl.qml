@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import ".."
+import "DisplayLayout.js" as Layout
 
 MouseArea {
     id: control
@@ -19,6 +20,7 @@ MouseArea {
         anchorItem: control
         implicitWidth: 476
         property var rows: []
+        property var connected: [] // as last reported, `rows` is what is being edited
         property var saved: ({})
         property var lights: ({})
         property string pending: ""
@@ -43,22 +45,9 @@ MouseArea {
                 size.length === 2 && size.every(n => n > 0 && Number.isInteger(n / s)));
         }
         function updateOutput(index, changes) {
-            // Repeater delegates can hold a copy of the JSON object.
-            const next = Object.assign({}, rows[index], changes);
-            if (changes.mode && !scalesFor(next.mode).includes(next.scale))
-                next.scale = 1;
-            rows[index] = next;
-            arrange();
-        }
-        function arrange() {
-            let x = 0;
-            for (const r of rows) {
-                if (!r.enabled) continue;
-                r.x = x; r.y = 0;
-                // Odd transforms are 90 and 270 degree rotations.
-                x += Math.round(parseInt(r.mode.split("x")[r.transform % 2]) / r.scale);
-            }
-            rows = rows.slice();
+            if (changes.mode && !scalesFor(changes.mode).includes(rows[index].scale))
+                changes.scale = 1;
+            rows = Layout.change(rows, index, changes);
         }
         // Latest level per I2C bus. Sliders moved while a write is in flight wait.
         property var levels: ({})
@@ -79,21 +68,25 @@ MouseArea {
             onExited: Qt.callLater(menu.dim)
         }
         function preset(name) {
-            if (saved[name]) { rows = JSON.parse(JSON.stringify(saved[name])); return; }
+            if (!connected.length) return;
+            if (saved[name]) { rows = Layout.fit(saved[name], connected); return; }
             const { main: wanted, order } = Config.settings.displays;
             const rank = r => order.includes(r.name) ? order.indexOf(r.name) : order.length;
             const pixels = r => r.mode.split("@")[0].split("x").reduce((w, h) => w * h);
-            rows.sort((a, b) => rank(a) - rank(b));
-            const main = rows.find(r => r.name === wanted) || rows.reduce((a, b) => pixels(b) > pixels(a) ? b : a);
-            for (const r of rows) {
-                r.brightness = name === "Evening" ? 25 : name === "Cinema" ? 35 : r === main ? 75 : 50;
-                r.enabled = name === "Work" || name === "Evening" || r === main;
+            let next = connected.slice().sort((a, b) => rank(a) - rank(b));
+            const main = (next.find(r => r.name === wanted) || next.reduce((a, b) => pixels(b) > pixels(a) ? b : a)).name;
+            for (let i = 0; i < next.length; i++) {
+                const r = next[i];
                 // The fastest mode at the resolution in use.
                 const rate = mode => Number(mode.split("@")[1]);
-                r.mode = r.modes.filter(m => m.split("@")[0] === r.mode.split("@")[0])
-                    .reduce((a, b) => rate(b) > rate(a) ? b : a, r.mode);
+                next = Layout.change(next, i, {
+                    brightness: name === "Evening" ? 25 : name === "Cinema" ? 35 : r.name === main ? 75 : 50,
+                    enabled: name === "Work" || name === "Evening" || r.name === main,
+                    mode: r.modes.filter(m => m.split("@")[0] === r.mode.split("@")[0])
+                        .reduce((a, b) => rate(b) > rate(a) ? b : a, r.mode)
+                });
             }
-            arrange();
+            rows = order.length ? Layout.line(next) : next;
         }
         Process {
             id: detect
@@ -109,7 +102,7 @@ MouseArea {
                     if (d.lights) menu.lights = d.lights;
                     if (d.saved) menu.saved = d.saved;
                     if (d.rows) {
-                        menu.rows = d.rows;
+                        menu.rows = menu.connected = d.rows;
                         menu.expires = d.expires;
                         menu.pending = d.pending;
                     }
@@ -162,11 +155,7 @@ MouseArea {
                             PanelText { width: card.index > 0 ? 326 : 378; height: 24; text: [card.modelData.name, card.modelData.model].filter(t => t).join(" · "); color: Theme.bright }
                             PopupButton {
                                 width: 44; label: "←"; visible: card.index > 0
-                                onClicked: {
-                                    const row = menu.rows.splice(card.index, 1)[0];
-                                    menu.rows.splice(card.index - 1, 0, row);
-                                    menu.arrange();
-                                }
+                                onClicked: menu.rows = Layout.moveUp(menu.rows, card.index)
                             }
                             PopupSwitch {
                                 checked: card.modelData.enabled
@@ -266,7 +255,22 @@ MouseArea {
                     PopupButton {
                         required property string modelData
                         label: modelData
+                        enabled: !job.running
                         onClicked: { menu.send("save", {name:modelData, rows:menu.rows.map(r => Object.assign({}, r, {brightness:r.brightness ?? menu.lights[r.name]?.value}))}); save.visible = false; }
+                    }
+                }
+            }
+            Row {
+                visible: save.visible && Object.keys(menu.saved).length > 0
+                spacing: 5
+                PanelText { text: "Back to default"; height: 26; width: 118 }
+                Repeater {
+                    model: Object.keys(menu.saved)
+                    ConfirmButton {
+                        required property string modelData
+                        actionText: modelData
+                        enabled: !job.running
+                        onConfirmed: menu.send("forget", modelData)
                     }
                 }
             }

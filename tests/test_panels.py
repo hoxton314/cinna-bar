@@ -1,4 +1,5 @@
 """Panel state machines. No writes to the running desktop."""
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -43,6 +44,50 @@ class PanelTests(unittest.TestCase):
         self.assertNotIn("override", state)
         self.assertNotIn(call("powerprofilesctl", "set", "balanced"), run.call_args_list)
 
+    @patch("gaming.run")
+    def test_switched_outside_the_bar(self, run):
+        state = dict(manual=True, until=500, applied=True, session="a")
+        run.return_value = ""
+        self.assertFalse(gaming.update(state, "status", [], 100, "a")["quiet"])
+        self.assertEqual((state["manual"], state["until"]), (False, 0))
+        run.return_value = gaming.MODE
+        self.assertTrue(gaming.update(state, "status", [], 101, "a")["quiet"])
+        run.assert_called_with("makoctl", "mode")
+        # A mako that was started again forgot the mode, but nobody switched it off.
+        run.return_value = ""
+        self.assertTrue(gaming.update(state, "status", [], 102, "b")["quiet"])
+        run.assert_called_with("makoctl", "mode", "-a", gaming.MODE)
+
+    @patch("gaming.run")
+    def test_switched_off_during_a_game(self, run):
+        state = dict(manual=False, auto=True, applied=True, session="a")
+        run.return_value = ""
+        self.assertFalse(gaming.update(state, "status", ["game"], 100, "a")["quiet"])
+        self.assertFalse(gaming.update(state, "status", ["game"], 101, "a")["quiet"])
+        self.assertFalse(gaming.update(state, "status", [], 102, "a")["quiet"])
+        self.assertTrue(gaming.update(state, "status", ["game"], 103, "a")["quiet"])
+
+    @patch("gaming.run")
+    def test_failed_action_keeps_the_rest(self, run):
+        def installed(*args):
+            if args[0] != "makoctl":
+                raise OSError
+            return ""
+        run.side_effect = installed
+        for action, text in (("hud", "HUD unavailable"), ("boost", "Power profile unavailable")):
+            result = gaming.update({}, action, ["game"], 100)
+            self.assertTrue(result["mako"])
+            self.assertEqual(result["games"], ["game"])
+            self.assertTrue(result["error"].startswith(text))
+
+    def test_forget_layout(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(displays, "SAVED", Path(d)/"displays.json"), \
+                patch.object(displays, "RUNTIME", Path(d)/"preview"), patch("displays.outputs", return_value=[]):
+            displays.write(displays.SAVED, dict(work=[], games=[]))
+            self.assertEqual(displays.main("forget", "work")["saved"], dict(games=[]))
+            self.assertEqual(displays.main("forget", "work")["saved"], dict(games=[]))
+            self.assertEqual(json.loads(displays.SAVED.read_text()), dict(games=[]))
+
     def test_monitors(self):
         off = dict(name="DP-1", enabled=False)
         on = dict(name="DP-2", enabled=True, mode="1920x1080@60", x=0, y=0, scale=1, transform=0)
@@ -84,6 +129,15 @@ class PanelTests(unittest.TestCase):
         for value in (23, 20, 20, 18, 10, 9, 5, 5):
             tracker.enrich([dict(name="mouse", percentage=value)])
         self.assertEqual(notify.call_count, 3)
+
+    @patch("battery_state.subprocess.Popen")
+    def test_first_reading(self, notify):
+        tracker = battery_state.BatteryState()
+        tracker.enrich([dict(name="mouse", percentage=8), dict(name="pad", percentage=8, charging=True),
+                        dict(name="keyboard", percentage=80), dict(name="pen", percentage=-1)])
+        self.assertEqual([c.args[0][4] for c in notify.call_args_list], ["mouse"])
+        tracker.enrich([dict(name="mouse", percentage=8)])
+        self.assertEqual(notify.call_count, 1)
 
     @patch("battery_state.subprocess.Popen")
     def test_wobbling_reading_alerts_once(self, notify):

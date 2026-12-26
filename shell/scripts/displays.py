@@ -130,6 +130,10 @@ def main(action, payload):
     if action == "lights":
         return {"lights": backlights([r["name"] for r in current if r["enabled"]])}
     saved = json.loads(SAVED.read_text()) if SAVED.exists() else {}
+    if action == "forget":
+        saved.pop(payload, None)
+        write(SAVED, saved)
+        return {"saved": saved}
     if action in ("apply", "save"):
         rows = payload["rows"]
         if sorted(r["name"] for r in rows) != sorted(r["name"] for r in current):
