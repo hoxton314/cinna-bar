@@ -20,8 +20,7 @@ PanelPopup {
         if (visible) SystemStats.monitor = popup;
         else if (SystemStats.monitor === popup) SystemStats.monitor = null;
     }
-    function open(item) {
-        const name = item.metric === "vram" ? "gpu" : item.metric;
+    function open(item, name) {
         if (visible && tab !== name) { tab = name; return; }
         anchorItem = item;
         tab = name;
@@ -145,7 +144,7 @@ PanelPopup {
                 spacing: 6
                 Readout { label: "Temperature"; reading: popup.unit(popup.gpu.temp, "°C") }
                 Readout { label: "VRAM"; reading: popup.gpu.mem }
-                Readout { label: "Power / limit"; reading: popup.unit(popup.gpu.watts, "") + " / " + popup.unit(popup.gpu.limit, " W") }
+                Readout { label: "Power / limit"; reading: popup.gpu.limit == null ? popup.unit(popup.gpu.watts, " W") : popup.unit(popup.gpu.watts, "") + " / " + popup.gpu.limit + " W" }
                 Readout { label: "Graphics clock"; reading: popup.unit(popup.gpu.clock, " MHz") }
                 Readout { label: "Memory clock"; reading: popup.unit(popup.gpu.memClock, " MHz") }
                 Readout { label: "Fan"; reading: popup.unit(popup.gpu.fan, "%") }
@@ -153,7 +152,7 @@ PanelPopup {
             PanelText {
                 visible: popup.tab !== "cpu"
                 color: Theme.gray
-                text: popup.tab === "gpu" ? "GPU COMPUTE CLIENTS" : "TOP PROCESSES BY RSS"
+                text: popup.tab === "gpu" ? popup.gpu.index === undefined ? "GPU MEMORY OF YOUR PROGRAMS" : "GPU COMPUTE CLIENTS" : "TOP PROCESSES BY RSS"
             }
             PanelText {
                 visible: popup.tab !== "cpu"

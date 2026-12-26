@@ -1,6 +1,7 @@
 // CPU power profile from power-profiles-daemon: the glyph shows the active one,
 // click opens a menu to pick power-saver, balanced or performance.
 import QtQuick
+import Quickshell
 import Quickshell.Services.UPower
 import ".." // Theme
 
@@ -47,6 +48,7 @@ MouseArea {
         show: prof.containsMouse && !profileMenu.visible
     }
 
+    PanelShortcut { item: prof; names: ["power-profile"]; onPressed: PopupService.toggle(profileMenu) }
     PanelMenu {
         id: profileMenu
         anchorItem: prof

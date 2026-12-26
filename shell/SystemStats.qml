@@ -10,7 +10,10 @@ Singleton {
     property var gpu: ({})
     property var network: ({})
     property bool game: false
+    property bool caps: false     // Caps Lock
+    property var camera: []       // programs that use one
     signal quietChanged() // mako's modes were switched, maybe not by the bar
+    property var notifications: ({}) // { open, missed }, and the rows while the panel is open
     property string detail: ""
     property var hovered: null
     property var monitor: null
@@ -29,9 +32,10 @@ Singleton {
     }
     function terminate(proc) {
         if (proc.owned && request === "processes" && worker.running)
-            worker.write("terminate " + proc.pid + " " + proc.start + "\n");
+            worker.write((proc.stuck ? "kill " : "terminate ") + proc.pid + " " + proc.start + "\n");
     }
 
+    function notify(command) { if (worker.running) worker.write("notifications " + command + "\n"); }
     function refresh() { if (worker.running) worker.write("refresh\n"); }
     onRequestChanged: {
         detail = "";
@@ -48,7 +52,9 @@ Singleton {
         onStarted: if (root.request !== "none") write(root.request + "\n")
         onExited: {
             root.cpu = root.ram = root.gpu = root.network = ({});
-            root.game = false;
+            root.game = root.caps = false;
+            root.camera = [];
+            root.notifications = ({});
             root.detail = "";
             restart.start();
         }
@@ -63,7 +69,7 @@ Singleton {
                 }
                 for (const key of ["cpu", "gpu"])
                     if (update[key]?.temp != null) root.record(key + "Temp", update[key].temp);
-                for (const key of ["cpu", "ram", "gpu", "network", "game"])
+                for (const key of ["cpu", "ram", "gpu", "network", "game", "notifications", "caps", "camera"])
                     if (key in update) root[key] = update[key];
                 for (const key of ["cpu", "ram", "gpu"])
                     if (update[key]?.util != null) root.record(key, update[key].util);

@@ -1,6 +1,7 @@
 // CPU pill view: util · temp · system memory, reading the shared SystemStats.cpu.
 // Right-click opens btop.
 import QtQuick
+import Quickshell
 import ".." // Theme, SystemStats.cpu
 
 Item {
@@ -9,6 +10,11 @@ Item {
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
 
+    PanelShortcut {
+        item: cpu
+        names: ["cpu", "memory", "processes"]
+        onPressed: name => cpu.QsWindow.window.showStats(cpu, name === "memory" ? "ram" : name)
+    }
     Pill {
         id: pill
 

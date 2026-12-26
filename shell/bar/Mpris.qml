@@ -6,6 +6,7 @@
 // scroll = prev/next. Active-player selection is shared and sticky — see
 // MprisService. Hidden when no player is present.
 import QtQuick
+import Quickshell
 import ".." // Theme, MprisService
 
 Rectangle {
@@ -75,6 +76,7 @@ Rectangle {
     }
 
     PlayerPopup { id: playerPopup; anchorItem: mpris }
+    PanelShortcut { item: mpris; names: ["media"]; onPressed: PopupService.toggle(playerPopup) }
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor

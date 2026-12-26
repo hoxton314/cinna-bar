@@ -45,7 +45,7 @@ PanelPopup {
         color: selected ? Qt.rgba(tint.r, tint.g, tint.b, 0.09) : Theme.pill
         border.color: selected ? Qt.rgba(tint.r, tint.g, tint.b, 0.45) : "transparent"
 
-        MouseArea {
+        Pressable {
             id: select
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: 36

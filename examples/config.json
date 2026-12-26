@@ -3,8 +3,9 @@
     "left": ["workspaces", "media"],
     "right": [
       "tray",
-      ["notifications", "displays", "power-profile"],
-      ["network", "|", "bluetooth", "|", "audio", "microphone"],
+      ["scratchpad", "keyboard"],
+      ["notifications", "displays", "awake", "power-profile"],
+      ["network", "|", "bluetooth", "|", "audio", "microphone", "recording"],
       "batteries",
       "gpu",
       "cpu",
@@ -18,6 +19,7 @@
   "commands": { "cpu": "btop", "gpu": "nvtop", "bluetooth": "bluetui", "files": ["xdg-open"] },
   "clock": { "time": "HH:mm", "date": "ddd dd MMM" },
   "holidays": { "country": "", "language": "" },
+  "calendar": { "firstDay": "", "reminder": 10 },
   "displays": { "main": "", "order": [] },
   "theme": {
     "background": "#1a1b26",

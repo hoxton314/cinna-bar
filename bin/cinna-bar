@@ -2,6 +2,7 @@
 # Start the bar, or talk to the one that is running.
 set -eu
 version=0.1.1
+panels="audio batteries bluetooth calendar cpu displays gpu media memory network notifications power-profile processes storage wifi"
 
 root=$(dirname -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")")
 shell="$root/shell"                                   # git checkout
@@ -14,13 +15,17 @@ case "${1-}" in
         exit
         ;;
     -h|--help)
-        cat <<'HELP'
-usage: cinna-bar                                     start the bar
-       cinna-bar toggle wifi|bluetooth|audio|quiet   panel on the focused monitor, or quiet mode
-       cinna-bar log | kill                          log of the running bar, or stop it
+        cat <<HELP
+usage: cinna-bar                  start the bar
+       cinna-bar toggle <panel>   open or close a panel on the focused monitor
+       cinna-bar toggle quiet     quiet mode on or off
+       cinna-bar toggle awake     keep the screen on, or let it turn off again
+       cinna-bar log | kill       log of the running bar, or stop it
        cinna-bar --version
 
-Settings: ${XDG_CONFIG_HOME:-~/.config}/cinna-bar/config.json
+$(fold -s -w 72 <<<"Panels: $panels")
+
+Settings: ${XDG_CONFIG_HOME:-$HOME/.config}/cinna-bar/config.json
 HELP
         exit
         ;;
@@ -41,10 +46,19 @@ case "${1-}" in
         ;;
     toggle)
         case "${2-}" in
-            wifi|bluetooth|audio|quiet) exec "$qs" ipc -p "$shell" call "$2" toggle ;;
+            quiet|awake) exec "$qs" ipc -p "$shell" call "$2" toggle ;;
         esac
-        echo "usage: cinna-bar toggle wifi|bluetooth|audio|quiet" >&2
-        exit 2
+        case " $panels " in
+            *" ${2:--} "*) ;;
+            *)
+                echo "usage: cinna-bar toggle quiet|awake|${panels// /|}" >&2
+                exit 2
+                ;;
+        esac
+        problem=$("$qs" ipc -p "$shell" call panel toggle "$2")
+        [[ -z $problem ]] && exit
+        echo "cinna-bar: $problem" >&2
+        exit 1
         ;;
     log|kill)
         exec "$qs" "$1" -p "$shell" "${@:2}"

@@ -8,6 +8,7 @@ Rectangle {
     property bool expanded: false
     readonly property date today: clock.date
     CalendarPopup { id: calendar; anchorItem: root }
+    PanelShortcut { item: root; names: ["calendar"]; onPressed: PopupService.toggle(calendar) }
 
     color: Theme.pill
     radius: Theme.radius
@@ -73,8 +74,15 @@ Rectangle {
         }
     }
 
+    HoverTooltip {
+        target: root
+        show: mouse.containsMouse && !calendar.visible
+        text: show ? CalendarService.summary(clock.date) : ""
+    }
     MouseArea {
+        id: mouse
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: event => {

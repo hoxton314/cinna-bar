@@ -13,11 +13,42 @@ PanelPopup {
         const [value, unit] = minutes < 90 ? [minutes, "min"] : minutes < 2880 ? [minutes / 60, "hour"] : [minutes / 1440, "day"];
         return Math.round(value) + " " + unit + (unit === "min" ? "" : "s");
     }
-    onDevicesChanged: if (!devices.length) visible = false
+    readonly property bool empty: !devices.length && !LaptopBattery.present
+    onEmptyChanged: if (empty) visible = false
     panel: Column {
         spacing: 10
         width: popup.implicitWidth - 28
         PanelHeader { title: "Batteries" }
+        Rectangle {
+            id: laptop
+            readonly property color tone: LaptopBattery.percentage <= 10 ? Theme.red : LaptopBattery.percentage <= 20 ? Theme.yellow : Theme.green
+            visible: LaptopBattery.present
+            width: parent.width; height: about.implicitHeight + 22; radius: 8; color: Theme.pill
+            Column {
+                id: about
+                x: 12; y: 11; spacing: 6
+                width: parent.width - 24
+                Item {
+                    width: parent.width; height: name.height
+                    PanelText { id: name; text: "Laptop"; color: Theme.bright; font.bold: true }
+                    PanelText { anchors.right: parent.right; text: LaptopBattery.percentage + "%"; color: laptop.tone }
+                }
+                Rectangle {
+                    width: parent.width; height: 6; radius: 3; color: Theme.grayDark
+                    Rectangle { width: parent.width * LaptopBattery.percentage / 100; height: 6; radius: 3; color: laptop.tone }
+                }
+                PanelText {
+                    width: parent.width
+                    text: [LaptopBattery.status, LaptopBattery.left,
+                           LaptopBattery.device?.changeRate > 0.05 ? LaptopBattery.device.changeRate.toFixed(1) + " W" : ""].filter(Boolean).join(" · ")
+                }
+                PanelText {
+                    visible: !!LaptopBattery.health
+                    color: Theme.gray
+                    text: "Holds " + LaptopBattery.health + " of its original charge"
+                }
+            }
+        }
         Repeater {
             model: popup.devices
             Rectangle {

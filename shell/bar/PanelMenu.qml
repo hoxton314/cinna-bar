@@ -25,15 +25,13 @@ PanelPopup {
         Repeater {
             // Updated in place, so the menu keeps its size meanwhile.
             model: ScriptModel { objectProp: "key"; values: menu.entries }
-            MouseArea {
+            Pressable {
                 id: entry
                 required property var modelData
                 readonly property color tint: modelData.tint
                 width: rows.widest
                 implicitWidth: content.implicitWidth + 24
                 height: 32
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     menu.picked(modelData);
                     menu.visible = false;

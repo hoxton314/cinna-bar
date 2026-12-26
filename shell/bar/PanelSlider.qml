@@ -29,5 +29,12 @@ Controls.Slider {
         height: 12
         radius: 6
         color: slider.pressed ? slider.tint : Theme.bright
+        Rectangle {
+            anchors { fill: parent; margins: -4 }
+            visible: slider.visualFocus
+            radius: height / 2
+            color: "transparent"
+            border { width: 2; color: Theme.bright }
+        }
     }
 }

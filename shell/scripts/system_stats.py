@@ -10,7 +10,9 @@ import sys
 import time
 
 import dbus
+import gpus
 import nvml
+from notifications import Notifications
 from processes import Processes
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
@@ -30,6 +32,8 @@ def size(mib):
 
 
 def summary(used, total):
+    if total < 4096:  # the reserved memory of an integrated card
+        return f"{used / 1024:.1f}/{total / 1024:.1f}G"
     return f"{round(used / 1024)}/{round(total / 1024)}G"
 
 
@@ -96,10 +100,10 @@ def top_memory():
 
 
 def parse_gpu(output):
-    return summarize_gpu(csv.reader(output.splitlines(), skipinitialspace=True))
+    return nvidia_cards(csv.reader(output.splitlines(), skipinitialspace=True))
 
 
-def summarize_gpu(rows):
+def nvidia_cards(rows):
     cards = []
     for row in rows:
         if len(row) < 6:
@@ -112,34 +116,47 @@ def summarize_gpu(rows):
         if not (index.isdigit() and 0 <= util <= 100 and 0 <= temp < 200
                 and 0 <= used <= total and total > 0):
             continue
-        if not cards:
-            metrics = {k: round(float(v)) for k, v in zip(("watts", "limit", "clock", "memClock", "fan"), extras)
-                       if v.replace(".", "", 1).isdigit()}
-        cards.append((index, name, util, temp, used, total))
+        metrics = {k: float(v) for k, v in zip(("watts", "limit", "clock", "memClock", "fan"), extras)
+                   if v.replace(".", "", 1).isdigit()}
+        cards.append(dict(metrics, index=index, name=name, util=util, temp=temp, used=used, total=total))
+    return cards
+
+
+def summarize_gpu(cards, sleeping=()):
+    """The first card for the bar, and all of them for the tooltips."""
+    cards = [card for card in cards if card["util"] is not None]
     if not cards:
-        return {}
-    index, _, util, temp, used, total = cards[0]
-    return {**metrics, "name": cards[0][1], "index": index, "util": util, "temp": temp, "mem": summary(used, total),
-            "ttUtil": "\n".join(f"{name}: {u}%  {t}°C" for _, name, u, t, _, _ in cards),
-            "ttMem": "\n".join(f"{name}: {size(m)} / {size(cap)} ({m / cap:.0%})"
-                               for _, name, _, _, m, cap in cards)}
+        return {"asleep": True} if sleeping else {}
+    result = {key: round(value) if isinstance(value, float) else value
+              for key, value in cards[0].items() if value is not None and key not in ("used", "total")}
+    if cards[0].get("total"):
+        result["mem"] = summary(cards[0]["used"], cards[0]["total"])
+    result["ttUtil"] = "\n".join([f'{card["name"]}: {card["util"]:.0f}%' + (
+        "" if card.get("temp") is None else f'  {card["temp"]:.0f}°C') for card in cards]
+        + [f"{name}: asleep" for name in sleeping])
+    result["ttMem"] = "\n".join(f'{card["name"]}: {size(card["used"])} / {size(card["total"])}'
+                                f' ({card["used"] / card["total"]:.0%})' for card in cards if card.get("total"))
+    return result
 
 
-def gpu():
+def nvidia():
     # nvidia-smi initializes the driver on each run, about 40 ms of CPU time.
     try:
-        return summarize_gpu(nvml.cards())
+        return nvidia_cards(nvml.cards())
     except (OSError, AttributeError):
         pass
     if not shutil.which("nvidia-smi"):
-        return {}
+        return []
     return parse_gpu(run("nvidia-smi", "--format=csv,noheader,nounits",
                          "--query-gpu=index,name,utilization.gpu,temperature.gpu,memory.used,memory.total,"
                          "power.draw,power.limit,clocks.gr,clocks.mem,fan.speed"))
 
 
-def top_gpu(index):
-    rows = run("nvidia-smi", "-i", index, "--query-compute-apps=used_memory,name",
+def top_gpu(card):
+    if "index" not in card:
+        apps = gpus.programs(card["pci"])
+        return "\n".join(f"{size(apps[n]):>7}  {n}" for n in sorted(apps, key=apps.get, reverse=True)[:10])
+    rows = run("nvidia-smi", "-i", card["index"], "--query-compute-apps=used_memory,name",
                "--format=csv,noheader,nounits")
     apps = []
     for row in csv.reader(rows.splitlines(), skipinitialspace=True):
@@ -226,39 +243,87 @@ def watch_game_mode():
     return bus.watch_name_owner(name, owner_changed)
 
 
-def watch_quiet_mode():
-    """mako's modes also change outside the bar, for example with a key binding."""
-    def changed(interface, props, invalidated):
-        if "Modes" in props or "Modes" in invalidated:
-            emit(quiet=True)
+def caps_lock():
+    """No program is told about the keyboards' lights, so look at them."""
+    for led in Path("/sys/class/leds").glob("*::capslock/brightness"):
+        try:
+            if led.read_text().strip() != "0":
+                return True
+        except OSError:
+            continue  # unplugged meanwhile
+    return False
 
-    dbus.SessionBus().add_signal_receiver(changed, "PropertiesChanged", dbus.PROPERTIES_IFACE,
-                                          path="/fr/emersion/Mako", arg0="fr.emersion.Mako")
+
+class Cameras:
+    """Programs with a camera open."""
+    COUNT = Path("/sys/module/uvcvideo/refcnt")
+
+    def __init__(self):
+        self.users = []
+        self.count = "0"
+        self.when = 0
+
+    def read(self):
+        try:
+            count = self.COUNT.read_text().strip()
+        except OSError:
+            count = "0"  # no USB camera
+        # The driver counts who uses it. Finding out their names takes longer.
+        if count != self.count or (self.users and time.monotonic() - self.when >= 10):
+            self.count, self.when = count, time.monotonic()
+            self.users = self.search() if count != "0" else []
+        return self.users
+
+    @staticmethod
+    def search():
+        found = set()
+        for process in Path("/proc").glob("[0-9]*"):
+            try:
+                if any(os.readlink(fd.path).startswith("/dev/video") for fd in os.scandir(process / "fd")):
+                    found.add((process / "comm").read_text().strip())
+            except OSError:
+                continue
+        return sorted(found)
 
 
 class Stats:
     def __init__(self):
+        self.cameras = Cameras()
+        self.flags = {}
         self.network = Network()
         self.previous = {}
         self.card = {}
         self.processes = Processes()
         self.energy = None
+        self.notifications = None
         self.detail = ""
         self.last = {}
         # A reading wakes a sleeping card, and an open connection keeps it awake.
         self.sleepers = nvml.sleepers()
-        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (30 if self.sleepers else 5, self.gpu),
+        self.cards = gpus.find()
+        rests = self.sleepers or any(card.sleeps() for card in self.cards)
+        self.tasks = {"cpu": (2, self.cpu), "ram": (5, memory), "gpu": (30 if rests else 5, self.gpu),
                       "network": (5, self.network.read)}
 
     def gpu(self):
+        cards, sleeping = [], []
         if any(map(nvml.asleep, self.sleepers)):
             nvml.close()
-            return {"asleep": True}
-        try:
-            return gpu()
-        finally:
-            if self.sleepers and self.detail not in ("gpu", "vram"):
-                nvml.close()
+            sleeping.append("NVIDIA")
+        else:
+            try:
+                cards += nvidia()
+            except (OSError, subprocess.SubprocessError):
+                pass  # no reason to hide the others
+            finally:
+                if self.sleepers and self.detail not in ("gpu", "vram"):
+                    nvml.close()
+        for card in self.cards:
+            if card.asleep():
+                sleeping.append(card.name)
+            else:
+                cards.append(card.read())
+        return summarize_gpu(cards, sleeping)
 
     def cpu(self):
         sample = cpu_sample()
@@ -292,10 +357,14 @@ class Stats:
         key = line.decode().strip()
         if key == "refresh":
             self.last.pop("network", None)
-        elif key.startswith("terminate ") and self.detail == "processes":
-            _, pid, start = key.split()
-            emit(message="Termination requested" if self.processes.terminate(int(pid), start)
-                 else "Process unavailable or permission denied")
+        elif key.startswith("notifications "):
+            if self.notifications:
+                self.notifications.command(*key.split()[1:])
+        elif key.startswith(("terminate ", "kill ")) and self.detail == "processes":
+            action, pid, start = key.split()
+            done = self.processes.terminate(int(pid), start, action == "kill")
+            emit(message="Process unavailable or permission denied" if not done
+                 else "Killed" if action == "kill" else "Asked to end")
         elif key in ("cpu", "ram", "gpu", "vram", "processes", "none"):
             if self.detail == "processes" and key != "processes":
                 self.processes = Processes()
@@ -307,6 +376,10 @@ class Stats:
 
     def tick(self):
         now = time.monotonic()
+        flags = dict(caps=caps_lock(), camera=self.cameras.read())
+        if flags != self.flags:
+            self.flags = flags
+            emit(**flags)
         for key, (interval, read) in self.tasks.items():
             if key == self.detail or (key == "gpu" and self.detail == "vram"):
                 interval = 1
@@ -325,7 +398,7 @@ class Stats:
             self.last["detail"] = now
         if now - self.last.get("detail", -2) >= 2 and self.detail in ("ram", "vram"):
             try:
-                extra = top_memory() if self.detail == "ram" else top_gpu(self.card["index"])
+                extra = top_memory() if self.detail == "ram" else top_gpu(self.card)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 extra = ""
             emit(detail=extra, metric=self.detail)
@@ -337,7 +410,7 @@ class Stats:
         self.loop = GLib.MainLoop()
         try:
             self.watcher = watch_game_mode()
-            watch_quiet_mode()
+            self.notifications = Notifications(dbus.SessionBus(), emit)
         except dbus.DBusException:
             emit(game=False)
         self.tick()

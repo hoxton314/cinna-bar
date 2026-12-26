@@ -7,8 +7,10 @@ import ".." // Theme, Config
 
 PanelWindow {
     id: bar
-    function showStats(item) { stats.open(item); }
+    function showStats(item, tab) { stats.open(item, tab); }
     SystemPopup { id: stats; anchorItem: rightSection }
+
+    IdleInhibitor { window: bar; enabled: AwakeService.on }
 
     // Provided by Variants (the ShellScreen for this monitor).
     property var modelData

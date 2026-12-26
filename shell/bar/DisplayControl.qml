@@ -13,7 +13,38 @@ MouseArea {
     hoverEnabled: true
     onClicked: PopupService.toggle(menu)
     PanelText { anchors.centerIn: parent; text: "\u{F0379}"; font.pixelSize: 16; color: menu.pending ? Theme.orange : Theme.foreground }
-    HoverTooltip { target: control; show: control.containsMouse && !menu.visible; text: "Displays" }
+    PanelShortcut { item: control; names: ["displays"]; onPressed: PopupService.toggle(menu) }
+    HoverTooltip { target: control; show: control.containsMouse && !menu.visible
+                   text: "Displays" + (control.brightness ? " · brightness " + control.brightness + "%" : "") }
+
+    // The wheel dims a laptop's own panel.
+    property int brightness: 0
+    property int nudges: 0
+    property bool dimmable: true
+    StepWheel {
+        onStep: direction => {
+            if (!control.dimmable) return;
+            control.nudges -= direction;
+            control.nudge();
+        }
+    }
+    function nudge() {
+        if (nudger.running || !nudges) return;
+        nudger.command = ["python3", menu.script, "nudge", JSON.stringify(nudges * 5)];
+        nudges = 0;
+        nudger.running = true;
+    }
+    Process {
+        id: nudger
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const done = JSON.parse(text);
+                if (done.value) control.brightness = done.value;
+                else if (!done.error) control.dimmable = false;
+            }
+        }
+        onExited: Qt.callLater(control.nudge)
+    }
 
     PanelPopup {
         id: menu
@@ -31,7 +62,7 @@ MouseArea {
         onVisibleChanged: if (visible) {
             send("list");
             lights = {};
-            detect.running = Config.has("ddcutil");
+            detect.running = true;
         }
         function send(action, value = null) {
             if (job.running) { error = "Display busy · try again"; return; }
@@ -244,7 +275,7 @@ MouseArea {
                 PopupButton { label: "Preview 20s"; filled: true; onClicked: { save.visible = false; menu.send("apply", {rows:menu.rows}); } }
                 PopupButton { label: "Reset"; onClicked: menu.send("list") }
                 PopupButton { label: "Save as…"; onClicked: save.visible = !save.visible }
-                PanelText { visible: detect.running; text: "DDC…"; height: 26 }
+                PanelText { visible: detect.running; text: "Brightness…"; height: 26 }
             }
             Row {
                 id: save

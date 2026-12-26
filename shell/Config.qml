@@ -14,8 +14,8 @@ Singleton {
         // A nested list shares one pill, "|" is a divider inside it.
         modules: {
             left: ["workspaces", "media"],
-            right: ["tray", ["notifications", "displays", "power-profile"],
-                    ["network", "|", "bluetooth", "|", "audio", "microphone"],
+            right: ["tray", ["scratchpad", "keyboard"], ["notifications", "displays", "awake", "power-profile"],
+                    ["network", "|", "bluetooth", "|", "audio", "microphone", "recording"],
                     "batteries", "gpu", "cpu", "storage", "clock"]
         },
         screens: [],          // monitor names, empty for all of them
@@ -29,6 +29,9 @@ Singleton {
         },
         clock: { time: "HH:mm", date: "ddd dd MMM" },
         holidays: { country: "", language: "" },  // from the locale, "none" to hide
+        // First day of the week: "monday", "sunday" or "saturday", empty for the locale's.
+        // Minutes to remind of an event ahead, 0 for never.
+        calendar: { firstDay: "", reminder: 10 },
         displays: { main: "", order: [] },        // used by the layout presets
         theme: {
             background: "#1a1b26", foreground: "#a9b1d6", accent: "#7aa2f7", bright: "#c0caf5",
@@ -40,8 +43,9 @@ Singleton {
     })
     // Smallest values that leave a readable bar. Zero is fine for the rest.
     readonly property var minimums: ({ barHeight: 20, fontSize: 8 })
-    readonly property var moduleNames: ["tray", "notifications", "displays", "power-profile", "network",
-        "bluetooth", "audio", "microphone", "batteries", "gpu", "cpu", "storage", "clock"]
+    readonly property var choices: ({ firstDay: ["", "monday", "sunday", "saturday"] })
+    readonly property var moduleNames: ["tray", "scratchpad", "keyboard", "notifications", "displays", "awake", "power-profile", "network",
+        "bluetooth", "audio", "microphone", "recording", "batteries", "gpu", "cpu", "storage", "clock"]
 
     property var settings: defaults
     // Kept apart from `settings`, so that saving a colour does not rebuild the bar.
@@ -70,6 +74,8 @@ Singleton {
                 errors.push(name + " is not a #rrggbb colour");
             else if (typeof old === "number" && !(Number.isInteger(value) && value >= (minimums[key] ?? 0) && value <= 200))
                 errors.push(name + " is out of range (" + (minimums[key] ?? 0) + "–200)");
+            else if (key in choices && !choices[key].includes(value))
+                errors.push(name + " is not one of " + choices[key].filter(Boolean).join(", "));
             else result[key] = value;
         }
         return result;
@@ -126,6 +132,10 @@ Singleton {
             file.watchChanges = true;
         }
     }
+
+    // Times in the panels are like the ones in the bar, with AM and PM or without.
+    readonly property bool halfDays: /a/i.test(settings.clock.time.replace(/'[^']*'/g, ""))
+    function time(date) { return Qt.formatTime(date, halfDays ? "h:mm AP" : "HH:mm"); }
 
     // --- Optional tools and services ----------------------------------------
     property var installed: []

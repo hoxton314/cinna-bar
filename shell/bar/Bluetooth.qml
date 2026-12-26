@@ -12,7 +12,7 @@ MouseArea {
     implicitHeight: Theme.pillHeight
     implicitWidth: icon.implicitWidth
 
-    onClicked: toggle()
+    onClicked: PopupService.toggle(btPopup)
 
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool available: adapter !== null
@@ -51,11 +51,5 @@ MouseArea {
         anchorItem: bt
     }
 
-    function toggle() { PopupService.toggle(btPopup); }
-    Connections {
-        target: PopupService
-        function onRequested(screen, panel) {
-            if (panel === "bluetooth" && screen === bt.QsWindow.window?.screen?.name) bt.toggle();
-        }
-    }
+    PanelShortcut { item: bt; names: ["bluetooth"]; onPressed: PopupService.toggle(btPopup) }
 }
