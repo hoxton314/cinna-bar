@@ -113,6 +113,30 @@ class PanelTests(unittest.TestCase):
             self.assertFalse(result["mako"] or result["quiet"])
         self.assertEqual(state, dict(boost=True, previous="balanced"))
 
+    def test_backlight(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(displays, "BACKLIGHT", Path(d) / "class"), \
+                patch.object(displays, "run") as run, patch("shutil.which", return_value=None):
+            displays.BACKLIGHT.mkdir()
+            for name, kind, parent, value in (("intel_backlight", "raw", "card1-eDP-1", 300), ("acpi_video0", "firmware", "0000:00:02.0", 10)):
+                (Path(d) / parent / name).mkdir(parents=True)
+                for file, content in (("type", kind), ("brightness", value), ("max_brightness", 1000)):
+                    (Path(d) / parent / name / file).write_text(f"{content}\n")
+                (Path(d) / parent / name / "device").symlink_to(Path(d) / parent)
+                (displays.BACKLIGHT / name).symlink_to(Path(d) / parent / name)
+            self.assertEqual(displays.backlights(["DP-1"]), {})
+            self.assertEqual(displays.backlights(["eDP-1", "DP-1"]), {"eDP-1": dict(bus="backlight:acpi_video0", value=1, maximum=1000)})
+            (displays.BACKLIGHT / "acpi_video0").unlink()
+            self.assertEqual(displays.panels(["eDP-1"])["eDP-1"]["value"], 30)
+            screens = [dict(name="eDP-1", enabled=True)]
+            with patch.object(displays, "outputs", return_value=screens):
+                self.assertEqual(displays.main("nudge", -5), {"value": 25})
+                self.assertEqual(run.call_args.args[-4:], ("ssu", "backlight", "intel_backlight", "250"))
+                self.assertEqual(displays.main("nudge", -50), {"value": 1})
+                self.assertEqual(run.call_args.args[-1], "10", "never dark")
+            for bad in ("backlight:../x", "x"):
+                with self.assertRaises(ValueError):
+                    displays.main("light", [bad, 50, 100])
+
     @patch("displays.apply")
     def test_rollback_token(self, apply):
         with tempfile.TemporaryDirectory() as d, patch.object(displays, "RUNTIME", Path(d)/"preview"):

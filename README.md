@@ -11,17 +11,21 @@ Every module opens a panel, so most quick changes do not need a separate setting
 | Module | In the bar | In the panel |
 | --- | --- | --- |
 | Workspaces | windows as icons, drag one to move it | float, pin, fullscreen, close, move |
+| Tray | icons to sort and fold away by dragging | |
+| Scratchpad, keyboard | windows in special workspaces, submap, layout, Caps Lock | |
 | Media | title, progress, controls | seeking, choice of player, pinning |
-| Notifications | quiet mode | timers, GameMode automation |
-| Displays | | layouts with a 20-second preview, scale, brightness |
+| Notifications | quiet mode, how many you missed | the last ones, timers, GameMode automation |
+| Displays | brightness of a laptop with the wheel | layouts with a 20-second preview, scale, brightness |
+| Keep awake | keeps the screen on | time limit, with a right-click |
 | Power profile | current profile | switch |
 | Network | signal or link type | Wi-Fi, addresses, traffic, Tailscale |
 | Bluetooth | state | connect, pair (also with a code), rename, forget |
 | Audio | volume, active microphone | devices and volume of single apps |
-| Batteries | headphones, mouse, keyboard | trend and estimates, low battery alerts |
-| GPU, CPU | load, temperature, memory | graphs, cores, processes |
+| Recording | shows while the screen is recorded or the camera is on | |
+| Batteries | laptop, headphones, mouse, keyboard | trend and estimates, low battery alerts |
+| GPU, CPU | load, temperature, memory | graphs, cores, ending processes |
 | Storage | disk usage, removable media | mount, unmount, eject |
-| Clock | time and date | calendar, public holidays, events, time zones |
+| Clock | time and date, next events in the tooltip | calendar, public holidays, events with reminders, time zones |
 
 A module whose service or tool is missing stays hidden.
 
@@ -63,15 +67,16 @@ Install what you use, then restart the bar.
 
 | For | Package |
 | --- | --- |
-| Wi-Fi panel | `iwd`, and `iw` for the signal in the bar. The panel does not support NetworkManager's own Wi-Fi backend |
+| Wi-Fi panel | `iwd` or `networkmanager`, and `iw` for the signal in the bar |
 | Bluetooth, battery of Bluetooth devices | `bluez` |
-| Quiet mode | `mako` with the rules from [examples/mako.conf](examples/mako.conf) |
+| Notifications and quiet mode | `mako` with the rules from [examples/mako.conf](examples/mako.conf) |
 | Drives and removable media | `udisks2` |
-| Low battery and drive messages | `libnotify` |
+| Low battery, drive and calendar messages | `libnotify` |
+| Laptop battery | `upower` |
 | Holidays and calendar events | `uv`, which downloads the Python packages on first use |
 | Power profile | `power-profiles-daemon` |
-| GPU | `nvidia-utils`. Only NVIDIA cards are supported for now |
-| Monitor brightness | `ddcutil` with access to the I²C bus, and DDC/CI enabled in the monitor |
+| NVIDIA GPU | `nvidia-utils`. AMD and Intel cards need nothing |
+| Monitor brightness | `ddcutil` with access to the I²C bus, and DDC/CI enabled in the monitor. Laptop panels need nothing |
 | Audio routing of single apps | `libpulse` |
 | Game detection and overlay | `gamemode`, `mangohud` |
 
@@ -81,11 +86,16 @@ Left-click a module for its panel. Right-click runs its quick action: mute, quie
 mode, seconds and week number on the clock, `btop` or `nvtop` on the CPU and GPU,
 the file manager on storage. Escape or a click elsewhere closes a panel.
 
-Panels can also be opened on the focused monitor from a key binding:
+Every panel can also be opened on the focused monitor from a key binding, and used with
+the keyboard: Tab and the arrow keys move, Enter and Space press.
 
 ```lua
-hl.bind("SUPER + W", hl.dsp.exec_cmd("cinna-bar toggle wifi")) -- or bluetooth, audio, quiet
+hl.bind("SUPER + W", hl.dsp.exec_cmd("cinna-bar toggle wifi"))
+hl.bind("SUPER + N", hl.dsp.exec_cmd("cinna-bar toggle notifications"))
+hl.bind("SUPER + D", hl.dsp.exec_cmd("cinna-bar toggle quiet")) -- quiet mode, or awake to keep the screen on
 ```
+
+`cinna-bar --help` lists the panels.
 
 `cinna-bar log` shows the log of the running bar and `cinna-bar kill` stops it.
 
@@ -120,8 +130,9 @@ bar daily on a three-monitor desktop.
 
 Tests cover the Python helpers and the logic in QML, and panels are tried out in a nested
 Hyprland session.
-Some hardware has had little or no testing: AMD and Intel GPUs, laptops, batteries
-other than those of a few devices. Reports from such setups are very welcome.
+Some hardware has only been tested with stand-ins: AMD and Intel GPUs, laptop batteries
+and backlights, NetworkManager, batteries other than those of a few devices. Reports from
+such setups are very welcome.
 
 ## Development
 

@@ -10,12 +10,10 @@ Column {
     width: parent?.width ?? 0
     spacing: 8
     Rectangle { width: parent.width; height: 1; color: Theme.pill }
-    MouseArea {
+    Pressable {
         id: link
         width: parent.width
         height: 26
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
         onClicked: footer.clicked()
         PanelText {
             anchors.fill: parent

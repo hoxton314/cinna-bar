@@ -23,6 +23,8 @@ from gi.repository import GLib
 SERVICE = "org.freedesktop.UDisks2"
 ROOT = "/org/freedesktop/UDisks2"
 IFACE = SERVICE + "."
+STATE = Path(os.getenv("XDG_STATE_HOME", Path.home() / ".local/state")) / "cinna-bar/storage.json"
+FULL = (90, 95)  # percent, each worth a message
 PATIENCE = 900  # seconds, unmounting flushes everything still in the page cache
 
 
@@ -106,6 +108,7 @@ def layout(objects):
         if mounts or ((IFACE + "Filesystem" in interfaces or locked) and not block["HintIgnore"]):
             system = bool(block["HintSystem"])
             volume = dict(id=path, device=text(block["Device"]), label=str(block["IdLabel"]),
+                          uuid=str(block.get("IdUUID", "")),
                           fs=str(block["IdType"]), size=int(block["Size"]), mounts=mounts, locked=locked,
                           # Never offer to unmount what the system itself mounted.
                           managed=not locked and (not mounts or not system
@@ -139,6 +142,46 @@ def level(drives):
     return "warning" if worst >= 90 else ""
 
 
+def size(count):
+    """Decimal units, like the panel."""
+    for unit in ("B", "kB", "MB", "GB", "TB", "PB"):
+        if count < 999.5 or unit == "PB":
+            return f"{count:.0f} {unit}" if count >= 9.95 or unit in ("B", "kB") else f"{count:.1f} {unit}"
+        count /= 1000
+
+
+def alerts(drives, known):
+    """Messages about fixed drives that are worse than in `known`, and what to remember of them."""
+    messages, state = [], dict(known)
+    for drive in drives:
+        if drive["removable"]:
+            continue
+        if drive["failing"] and not known.get(drive["id"]):
+            messages.append((f'{drive["name"]} reports a failure', "Back up your data", "critical"))
+        state[drive["id"]] = drive["failing"]
+        for volume in drive["volumes"]:
+            use = volume.get("usage")
+            if not use or use["readonly"]:
+                continue
+            key = volume["uuid"] or volume["device"]
+            old, percent = known.get(key, 0), use["percent"]
+            level = max((step for step in FULL if percent >= step), default=0)
+            if level < old <= percent + 2:
+                level = old  # it only wobbles around the limit
+            if level > old:
+                name = "The system drive" if "/" in volume["mounts"] else volume["label"] or volume["mounts"][0]
+                messages.append((f"{name} is {percent}% full", f'{size(use["free"])} free', "normal"))
+            state[key] = level
+    return messages, {key: value for key, value in state.items() if value}
+
+
+def notify(title, body="", urgency="normal"):
+    try:
+        subprocess.Popen(["notify-send", "-a", "Storage", "-u", urgency, "--", title, body])
+    except OSError:
+        pass
+
+
 def friendly(error):
     name = error.get_dbus_name() or ""
     if name.endswith("DeviceBusy"):
@@ -161,6 +204,10 @@ class Storage:
         self.opened = False
         self.pending = 0
         self.printed = ""
+        try:
+            self.known = json.loads(STATE.read_text())
+        except (OSError, ValueError):
+            self.known = {}
 
     # Reading --------------------------------------------------------------
     def reload(self):
@@ -205,11 +252,22 @@ class Storage:
                 volume["usage"] = usage(volume["mounts"][0]) if volume["mounts"] else {}
             if self.opened:
                 drive.update(temp=self.temperature(drive["id"]), io=self.throughput(drive["id"]))
+        self.warn()
         state = json.dumps(dict(drives=self.drives, root=usage("/"), level=level(self.drives),
                                 busy=self.busy, notice=self.notice))
         if state != self.printed:
             self.printed = state
             print(state, flush=True)
+
+    def warn(self):
+        messages, known = alerts(self.drives, self.known)
+        for message in messages:
+            notify(*message)
+        if known != self.known:
+            self.known = known
+            # Remembered, or every start of the bar would repeat the message.
+            STATE.parent.mkdir(parents=True, exist_ok=True)
+            STATE.write_text(json.dumps(known))
 
     def tick(self):
         self.emit()
@@ -233,10 +291,7 @@ class Storage:
                 self.notice = dict(text=done, error=False)
             # Flushing a slow stick takes minutes, the panel may be closed by now.
             if self.notice and not self.opened:
-                try:
-                    subprocess.Popen(["notify-send", "-a", "Storage", "Storage", self.notice["text"]])
-                except OSError:
-                    pass
+                notify("Storage", self.notice["text"])
             self.emit()
             self.changed()
 

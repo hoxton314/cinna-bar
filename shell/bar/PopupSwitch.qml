@@ -3,7 +3,7 @@
 import QtQuick
 import ".." // Theme
 
-MouseArea {
+Pressable {
     id: sw
 
     property bool checked: false
@@ -11,7 +11,7 @@ MouseArea {
 
     width: 40
     height: 22
-    cursorShape: Qt.PointingHandCursor
+    radius: height / 2
     onClicked: sw.toggled()
 
     Rectangle {

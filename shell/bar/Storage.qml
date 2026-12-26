@@ -1,6 +1,7 @@
 // Storage pill: root filesystem usage, plus an icon while removable media are
 // attached. Left-click opens the panel, right-click the file manager.
 import QtQuick
+import Quickshell
 import ".." // Theme, StorageService, PopupService
 
 MouseArea {
@@ -39,6 +40,7 @@ MouseArea {
     }
 
     StoragePopup { id: popup; anchorItem: storage }
+    PanelShortcut { item: storage; names: ["storage"]; onPressed: PopupService.toggle(popup) }
     HoverTooltip {
         target: storage
         show: storage.containsMouse && !popup.visible

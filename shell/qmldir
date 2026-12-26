@@ -10,5 +10,10 @@ singleton SystemStats SystemStats.qml
 singleton GooglePairing GooglePairing.qml
 singleton StorageService StorageService.qml
 singleton Config Config.qml
+singleton LaptopBattery LaptopBattery.qml
+singleton HyprState HyprState.qml
+singleton TrayService TrayService.qml
 singleton HyprActions HyprActions.qml
+singleton AwakeService AwakeService.qml
+singleton CalendarService CalendarService.qml
 singleton BluetoothService BluetoothService.qml

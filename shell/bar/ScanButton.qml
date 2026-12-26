@@ -2,14 +2,12 @@
 import QtQuick
 import ".."
 
-MouseArea {
+Pressable {
     id: button
     property bool scanning: false
 
     width: 22
     height: 22
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
     PanelText {
         id: glyph
         anchors.centerIn: parent

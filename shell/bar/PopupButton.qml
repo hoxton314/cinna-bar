@@ -2,15 +2,13 @@
 import QtQuick
 import ".." // Theme
 
-MouseArea {
+Pressable {
     id: tb
 
     property string label: ""
     property color tint: Theme.accent
     property bool filled: false
 
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
     implicitWidth: tbText.implicitWidth + 20
     implicitHeight: 26
 

@@ -66,11 +66,9 @@ MouseArea {
         anchorItem: net
     }
 
-    function toggle() { wifiPopup.openNetwork(true); }
-    Connections {
-        target: PopupService
-        function onRequested(screen, panel) {
-            if (panel === "wifi" && screen === net.QsWindow.window?.screen?.name) net.toggle();
-        }
+    PanelShortcut {
+        item: net
+        names: ["network", "wifi"]
+        onPressed: name => wifiPopup.openNetwork(name === "wifi")
     }
 }

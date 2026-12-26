@@ -8,23 +8,23 @@ PanelPopup {
     id: popup
     property date selected: new Date()
     readonly property date first: new Date(selected.getFullYear(), selected.getMonth(), 1, 12)
-    readonly property date start: new Date(first.getFullYear(), first.getMonth(), 1 - (first.getDay() + 6) % 7, 12)
-    readonly property string startKey: key(start)
+    readonly property date start: CalendarService.gridStart(selected)
+    readonly property string startKey: CalendarService.key(start)
     property var agenda: ({}) // not `data`, which is the window's default property
     property string error: ""
     property bool editing: false
     readonly property var events: agenda.events || []
     readonly property var days: agenda.holidays || ({})
     readonly property var schedule: {
-        const date = key(selected);
+        const date = CalendarService.key(selected);
         const rows = events.filter(e => e.day === date);
         if (days[date]) rows.unshift({ time: "Holiday", title: days[date] });
         return rows;
     }
     // Feeds name a colour of the theme, Google sends its own.
     function tint(color) { return Theme[color] ?? color; }
-    function key(d) { return Qt.formatDate(d, "yyyy-MM-dd"); }
     function day(i) { return new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12); }
+    function move(days) { selected = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + days, 12); }
     function shift(n) { selected = new Date(first.getFullYear(), first.getMonth() + n, 1, 12); }
     property var draft: null
     property date now: new Date()
@@ -34,8 +34,8 @@ PanelPopup {
         editing = false;
         draft = row;
         titleField.text = row.title || "";
-        begin.text = row.begin || key(selected) + " 09:00";
-        finish.text = row.finish || key(selected) + " 10:00";
+        begin.text = row.begin || CalendarService.key(selected) + " 09:00";
+        finish.text = row.finish || CalendarService.key(selected) + " 10:00";
         titleField.forceActiveFocus();
     }
     function load(action, payload = {}) {
@@ -43,8 +43,7 @@ PanelPopup {
         if (!Config.has("uv")) { error = "Install uv for holidays and events"; return; }
         error = "";
         loader.payload = JSON.stringify(payload);
-        loader.command = ["uv", "run", "--frozen", "--script", Quickshell.shellPath("scripts/agenda.py"),
-                          startKey, action, Config.settings.holidays.country, Config.settings.holidays.language];
+        loader.command = CalendarService.command(startKey, action);
         loader.running = true;
     }
     Connections {
@@ -57,6 +56,7 @@ PanelPopup {
         url.clear();
         if (visible) {
             selected = new Date();
+            if (CalendarService.agenda.start === startKey) agenda = CalendarService.agenda;
             debounce.restart();
         }
     }
@@ -80,6 +80,7 @@ PanelPopup {
                 try {
                     const d = JSON.parse(text);
                     popup.agenda = d;
+                    CalendarService.update(d);
                     popup.error = d.error;
                     if (d.written) popup.draft = null;
                     if (popup.visible && d.start !== popup.startKey) debounce.restart();
@@ -87,6 +88,7 @@ PanelPopup {
             }
         }
     }
+    firstFocus: month
     panel: Column {
         width: popup.implicitWidth - 28
         spacing: 10
@@ -105,19 +107,30 @@ PanelPopup {
             PopupButton { width: 40; label: "›"; onClicked: popup.shift(1) }
         }
         Grid {
+            id: month
             visible: !popup.editing && !popup.draft
+            activeFocusOnTab: true
+            Keys.onPressed: event => {
+                const days = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -7, [Qt.Key_Down]: 7 })[event.key];
+                if (days) popup.move(days);
+                else if (event.key === Qt.Key_PageUp) popup.shift(-1);
+                else if (event.key === Qt.Key_PageDown) popup.shift(1);
+                else if (event.key === Qt.Key_Home) popup.selected = new Date();
+                else return;
+                event.accepted = true;
+            }
             columns: 8
             spacing: 2
             StepWheel { onStep: direction => popup.shift(direction) }
             Repeater {
-                model: ["W", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+                model: ["W"].concat([0, 1, 2, 3, 4, 5, 6].map(i => ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][(CalendarService.firstDay + i) % 7]))
                 PanelText {
                     required property int index
                     required property string modelData
                     text: modelData
                     width: index ? 48 : 28
                     horizontalAlignment: Text.AlignHCenter
-                    color: index > 5 ? Theme.purple : Theme.gray
+                    color: modelData[0] === "S" ? Theme.purple : Theme.gray
                 }
             }
             Repeater {
@@ -127,8 +140,8 @@ PanelPopup {
                     required property int index
                     readonly property int col: index % 8
                     readonly property date dateValue: popup.day(Math.floor(index / 8) * 7 + Math.max(0, col - 1))
-                    readonly property string stamp: popup.key(dateValue)
-                    readonly property bool chosen: col > 0 && stamp === popup.key(popup.selected)
+                    readonly property string stamp: CalendarService.key(dateValue)
+                    readonly property bool chosen: col > 0 && stamp === CalendarService.key(popup.selected)
                     readonly property bool holiday: !!popup.days[stamp]
                     width: col ? 48 : 28
                     height: 36
@@ -140,16 +153,18 @@ PanelPopup {
                         anchors.fill: parent
                         radius: 7
                         color: cell.chosen ? Theme.accent : cell.containsMouse ? Theme.pill : "transparent"
-                        border.color: cell.col && cell.stamp === popup.key(popup.anchorItem.today) ? Theme.accent : "transparent"
+                        border.width: cell.chosen && month.activeFocus ? 2 : 1
+                        border.color: cell.chosen && month.activeFocus ? Theme.bright
+                                    : cell.col && cell.stamp === CalendarService.key(popup.anchorItem.today) ? Theme.accent : "transparent"
                     }
                     PanelText {
                         anchors.centerIn: parent
-                        text: cell.col ? cell.dateValue.getDate() : popup.anchorItem.isoWeek(cell.dateValue)
+                        text: cell.col ? cell.dateValue.getDate() : popup.anchorItem.isoWeek(popup.day(Math.floor(cell.index / 8) * 7 + (4 - CalendarService.firstDay + 7) % 7)) // of its Thursday
                         font.pixelSize: cell.col ? 14 : 11
                         font.bold: cell.chosen
                         color: cell.chosen ? Theme.background
                              : !cell.col || cell.dateValue.getMonth() !== popup.first.getMonth() ? Theme.gray
-                             : cell.holiday ? Theme.orange : cell.col > 5 ? Theme.purple : Theme.bright
+                             : cell.holiday ? Theme.orange : [0, 6].includes(cell.dateValue.getDay()) ? Theme.purple : Theme.bright
                     }
                     Rectangle {
                         anchors { bottom: parent.bottom; bottomMargin: 2; horizontalCenter: parent.horizontalCenter }
@@ -175,8 +190,13 @@ PanelPopup {
                 id: entry
                 required property var modelData
                 spacing: 8
-                PanelText { width: 66; height: 28; color: entry.modelData.color ? popup.tint(entry.modelData.color) : Theme.cyan; text: entry.modelData.time }
-                PanelText { width: entry.modelData.id ? 236 : 304; height: 28; text: entry.modelData.title }
+                PanelText {
+                    id: when
+                    width: Config.halfDays ? 84 : 66; height: 28
+                    color: entry.modelData.color ? popup.tint(entry.modelData.color) : Theme.cyan
+                    text: CalendarService.clockText(entry.modelData.time)
+                }
+                PanelText { width: (entry.modelData.id ? 302 : 370) - when.width; height: 28; text: entry.modelData.title }
                 PopupButton { visible: !!entry.modelData.id; label: "Edit"; onClicked: popup.edit(entry.modelData) }
             }
             PanelText {
@@ -191,9 +211,14 @@ PanelPopup {
             Row {
                 id: clock
                 required property var modelData
+                // Its date and time, as if they were in UTC.
+                readonly property date there: new Date(popup.now.getTime() + modelData.offset * 1000)
+                readonly property int days: Math.round((Date.UTC(there.getUTCFullYear(), there.getUTCMonth(), there.getUTCDate())
+                    - Date.UTC(popup.now.getFullYear(), popup.now.getMonth(), popup.now.getDate())) / 86400000)
                 PanelText {
-                    width: 300; height: 26
-                    text: clock.modelData.name + "   " + new Date(popup.now.getTime() + clock.modelData.offset*1000).toISOString().slice(11,16)
+                    width: popup.editing ? 330 : 378; height: 26
+                    text: clock.modelData.name + "   " + Config.time(new Date(2000, 0, 1, clock.there.getUTCHours(), clock.there.getUTCMinutes()))
+                          + (clock.days ? clock.days > 0 ? " · tomorrow" : " · yesterday" : "")
                 }
                 PopupButton { visible: popup.editing; label: "×"; onClicked: popup.load("zone", clock.modelData) }
             }

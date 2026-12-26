@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -12,6 +13,7 @@ import time
 RUNTIME = Path(os.getenv("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "cinna-bar-display-preview"
 SAVED = Path(os.getenv("XDG_CONFIG_HOME", Path.home()/".config")) / "cinna-bar/displays.json"
 DDC = "ddcutil"
+BACKLIGHT = Path("/sys/class/backlight")  # laptop panels
 
 
 def run(*args, timeout=7):
@@ -36,7 +38,29 @@ def connectors(text):
     return result
 
 
+def panels(names):
+    """Outputs whose light the kernel controls. The bus is "backlight:" and its folder."""
+    found = {}
+    inner = [name for name in names if name.startswith(("eDP", "LVDS", "DSI"))]
+    # Firmware knows best when a panel has several entries, says the kernel.
+    for folder in sorted(BACKLIGHT.glob("*"), key=lambda f: ["raw", "platform", "firmware"].index((f / "type").read_text().strip())):
+        port = re.fullmatch(r"card\d+-(.+)", (folder / "device").resolve().name)
+        maximum, value = (int((folder / name).read_text()) for name in ("max_brightness", "brightness"))
+        for name in [port[1]] if port and port[1] in names else inner[:1]:
+            found[name] = dict(bus="backlight:" + folder.name, value=round(100 * value / maximum), maximum=maximum)
+    return found
+
+
 def backlights(names):
+    try:
+        found = panels(names)
+    except (OSError, ValueError, ZeroDivisionError):
+        found = {}
+    names = [name for name in names if name not in found]
+    return found | (external(names) if names and shutil.which(DDC) else {})
+
+
+def external(names):
     try:
         ports = connectors(run(DDC, "detect", "--brief", timeout=15))
     except (OSError, subprocess.SubprocessError):
@@ -117,11 +141,23 @@ def main(action, payload):
         return {}
     if action == "light":
         bus, value, maximum = payload
-        if not str(bus).isdigit() or not 0 <= value <= 100 or not 1 <= maximum <= 65535:
+        kernel = re.fullmatch(r"backlight:([\w.:-]+)", str(bus))
+        if not (kernel or str(bus).isdigit()) or not 0 <= value <= 100 or not 1 <= maximum <= (2**32 - 1 if kernel else 65535):
             raise ValueError
+        if kernel:  # logind lets the user of the session write it. At 0 some panels go dark.
+            run("busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", kernel[1],
+                str(max(1, round(max(1, value) * maximum / 100))))
+            return {}
         run(DDC, "-b", str(bus), "setvcp", "10", str(round(value * maximum / 100)))
         return {}
     current = outputs()
+    if action == "nudge":  # from the wheel over the icon, for the laptop's own panel
+        for light in panels([r["name"] for r in current if r["enabled"]]).values():
+            value = min(100, max(1, light["value"] + payload))
+            main("light", [light["bus"], value, light["maximum"]])
+            return {"value": value}
+        return {}
     if action == "list" and RUNTIME.exists():
         preview = json.loads(RUNTIME.read_text())
         if time.time() > preview["expires"] + 2:

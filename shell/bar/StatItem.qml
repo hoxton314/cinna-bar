@@ -25,7 +25,7 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     onClicked: event => {
         if (event.button === Qt.RightButton) Config.open(command);
-        else item.QsWindow.window.showStats(item);
+        else item.QsWindow.window.showStats(item, metric === "vram" ? "gpu" : metric);
     }
 
     Row {

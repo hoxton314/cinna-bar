@@ -8,6 +8,11 @@ import Quickshell.Hyprland
 
 Singleton {
     function workspace(id) { Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })"); }
+    function leaveSubmap() { Hyprland.dispatch('hl.dsp.submap("reset")'); }
+    // Show or hide a special workspace. The unnamed one has no name to pass.
+    function scratchpad(name) {
+        if (/^[^"\\\n]*$/.test(name)) Hyprland.dispatch("hl.dsp.workspace.toggle_special(" + (name && name !== "special" ? '"' + name + '"' : "") + ")");
+    }
 
     // action: "focus", "float", "pin", "fullscreen", "close" or a workspace id to move to.
     function window(client, action) {

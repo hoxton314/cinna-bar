@@ -147,7 +147,7 @@ PanelPopup {
                 horizontalAlignment: Text.AlignHCenter
                 visible: !popup.pwTarget
                          && (!WifiService.powered || (WifiService.loaded && WifiService.networks.length === 0))
-                text: !Config.has("net.connman.iwd") ? "Install iwd to manage Wi-Fi here"
+                text: !Config.has("net.connman.iwd") && !Config.has("org.freedesktop.NetworkManager") ? "Install iwd or NetworkManager for Wi-Fi"
                     : !WifiService.present ? "No Wi-Fi adapter found"
                     : !WifiService.powered ? "Wi-Fi is off"
                     : WifiService.scanning ? "Scanning…" : "No networks found"

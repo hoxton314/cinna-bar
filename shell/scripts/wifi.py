@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""iwd helper for the Quickshell Wi-Fi popup, over D-Bus.
+"""Wi-Fi for the network panel, over D-Bus: with iwd, or NetworkManager in wifi_nm.py.
 
-This box runs iwd (no NetworkManager), so Quickshell's Networking module can't
-drive it. Every command prints exactly one JSON object on stdout.
+Every command prints exactly one JSON object on stdout.
 
   wifi.py list                      -> {powered, scanning, state, networks:[...]}
   wifi.py scan                      -> trigger a scan (no-op if one is running)
-  wifi.py connect <network-path>    -> connect a known/open network
+  wifi.py connect <path>            -> connect a known/open network from the list
   wifi.py connect-new <path>        -> connect a new secured network; passphrase
                                        read as a JSON string on stdin
   wifi.py connect-hidden <ssid>     -> same, for a hidden network
@@ -180,22 +179,35 @@ def friendly(error, connecting=False):
     return MESSAGES.get(name, "Wi-Fi operation failed")
 
 
+HANDLERS = {
+    "list": cmd_list,
+    "scan": cmd_scan,
+    "connect": cmd_connect,
+    "connect-new": interactive_connect,
+    "connect-hidden": lambda ssid: interactive_connect(ssid, hidden=True),
+    "disconnect": cmd_disconnect,
+    "forget": cmd_forget,
+    "power": cmd_power,
+}
+
+
+def handlers():
+    """iwd wherever it runs, also below NetworkManager. Asking for its name does not start it."""
+    bus = dbus.SystemBus()
+    if bus.name_has_owner(SVC) or not bus.name_has_owner("org.freedesktop.NetworkManager"):
+        return HANDLERS
+    import wifi_nm
+    MESSAGES.update(wifi_nm.MESSAGES)
+    return wifi_nm.HANDLERS
+
+
 def main(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("list", [])
-    handlers = {
-        "list": cmd_list,
-        "scan": cmd_scan,
-        "connect": cmd_connect,
-        "connect-new": interactive_connect,
-        "connect-hidden": lambda ssid: interactive_connect(ssid, hidden=True),
-        "disconnect": cmd_disconnect,
-        "forget": cmd_forget,
-        "power": cmd_power,
-    }
     try:
-        out = handlers[cmd](*args)
+        out = handlers()[cmd](*args)
     except Exception as e:  # report every failure as JSON for the UI
-        out = {"ok": False, "error": friendly(e, cmd.startswith("connect"))}
+        # wifi_nm has texts of its own for most.
+        out = {"ok": False, "error": getattr(e, "text", "") or friendly(e, cmd.startswith("connect"))}
     print(json.dumps(out))
 
 

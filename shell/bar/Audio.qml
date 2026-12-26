@@ -55,7 +55,7 @@ MouseArea {
 
     onClicked: function (e) {
         if (e.button === Qt.LeftButton)
-            toggle();
+            PopupService.toggle(audioPopup);
         else if (e.button === Qt.RightButton && sinkAudio)
             sinkAudio.muted = !sinkAudio.muted;
     }
@@ -100,11 +100,5 @@ MouseArea {
         anchorItem: audio
     }
 
-    function toggle() { PopupService.toggle(audioPopup); }
-    Connections {
-        target: PopupService
-        function onRequested(screen, panel) {
-            if (panel === "audio" && screen === audio.QsWindow.window?.screen?.name) audio.toggle();
-        }
-    }
+    PanelShortcut { item: audio; names: ["audio"]; onPressed: PopupService.toggle(audioPopup) }
 }

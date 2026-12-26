@@ -1,9 +1,9 @@
 // A network or device in a list: icon, name and state, with buttons while the
-// pointer is over it.
+// pointer or the keyboard is on it.
 import QtQuick
 import ".."
 
-MouseArea {
+Pressable {
     id: row
     property string glyph: ""
     property color tint: Theme.foreground
@@ -19,7 +19,6 @@ MouseArea {
 
     width: parent?.width ?? 0
     height: detail ? 62 : 44
-    hoverEnabled: true
     cursorShape: active ? Qt.ArrowCursor : Qt.PointingHandCursor
 
     Rectangle {
@@ -69,6 +68,6 @@ MouseArea {
         id: buttons
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
         spacing: 6
-        visible: row.containsMouse && row.ready
+        visible: row.ready && (row.containsMouse || row.activeFocus || [...children].some(button => button.activeFocus))
     }
 }

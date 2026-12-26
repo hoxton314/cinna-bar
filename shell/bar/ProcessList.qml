@@ -11,17 +11,7 @@ Column {
     onVisibleChanged: if (!visible) { pending = null; filter.clear(); }
     Row {
         spacing: 6
-        Rectangle {
-            width: 268; height: 26; radius: 6; color: Theme.pill
-            PanelText { x: 8; height: 26; visible: !filter.text && !filter.activeFocus; text: "Filter by name or PID"; color: Theme.gray }
-            TextInput {
-                id: filter
-                anchors.fill: parent
-                leftPadding: 8; rightPadding: 8
-                verticalAlignment: Text.AlignVCenter
-                clip: true; color: Theme.bright; font.family: Theme.fontFamily; font.pixelSize: 13
-            }
-        }
+        PanelField { id: filter; width: 268; height: 26; placeholder: "Filter by name or PID" }
         PopupButton { width: 82; label: "CPU ↓"; filled: root.sortBy === "cpu"; onClicked: root.sortBy = "cpu" }
         PopupButton { width: 82; label: "RAM ↓"; filled: root.sortBy === "ram"; onClicked: root.sortBy = "ram" }
     }
@@ -49,7 +39,8 @@ Column {
             PanelText { width: 86; height: 30; text: row.modelData.ram + "M"; color: Theme.yellow }
             PopupButton {
                 visible: row.modelData.owned
-                label: "End"
+                label: row.modelData.stuck ? "Kill" : "End"
+                filled: row.modelData.stuck
                 width: 60
                 tint: Theme.red
                 onClicked: root.pending = row.modelData
@@ -60,7 +51,11 @@ Column {
     Row {
         visible: !!root.pending
         spacing: 6
-        PanelText { width: 254; height: 26; text: "End " + root.pending?.name + " (" + root.pending?.pid + ")?"; color: Theme.red }
+        PanelText {
+            width: 254; height: 26; color: Theme.red
+            text: root.pending?.stuck ? "Unsaved work is lost. Kill " + root.pending.name + "?"
+                                      : "End " + root.pending?.name + " (" + root.pending?.pid + ")?"
+        }
         PopupButton { label: "Cancel"; onClicked: root.pending = null }
         PopupButton {
             label: "Confirm"

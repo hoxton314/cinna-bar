@@ -12,6 +12,7 @@ import dbus
 SCRIPTS = Path(__file__).resolve().parents[1] / "shell/scripts"
 sys.path.insert(0, str(SCRIPTS))
 from processes import Processes
+import gpus
 import nvml
 import system_stats as stats
 import wifi
@@ -36,10 +37,10 @@ class StatsTests(unittest.TestCase):
     def test_missing_gpu(self):
         for text in ["NVIDIA-SMI has failed", "", "0,gpu,N/A,40,1,2",
                      "0,gpu,10,nan,1,2", "0,gpu,50,45,0,0"]:
-            self.assertEqual(stats.parse_gpu(text), {})
+            self.assertEqual(stats.parse_gpu(text), [])
 
     def test_two_cards(self):
-        gpu = stats.parse_gpu("0, RTX 4090, 19, 56.27, 2048, 24576\n1, RTX 3050, 0, 40, 128, 6144")
+        gpu = stats.summarize_gpu(stats.parse_gpu("0, RTX 4090, 19, 56.27, 2048, 24576\n1, RTX 3050, 0, 40, 128, 6144"))
         self.assertEqual((gpu["util"], gpu["temp"], gpu["mem"]), (19, 56, "2/24G"))
         self.assertIn("RTX 3050", gpu["ttUtil"])
 
@@ -48,10 +49,10 @@ class StatsTests(unittest.TestCase):
         with patch.object(stats, "run", return_value=", ".join(row)) as smi, \
                 patch("shutil.which", return_value="/usr/bin/nvidia-smi"):
             with patch.object(nvml, "cards", return_value=[row]):
-                direct = stats.gpu()
+                direct = stats.nvidia()
             smi.assert_not_called()
             with patch.object(nvml, "cards", side_effect=OSError("driver was updated")):
-                self.assertEqual(stats.gpu(), direct)
+                self.assertEqual(stats.nvidia(), direct)
             smi.assert_called_once()
 
     def test_process_identity(self):
@@ -67,7 +68,7 @@ class StatsTests(unittest.TestCase):
             send.assert_not_called()
 
     def test_telemetry(self):
-        gpu = stats.parse_gpu("0, Example, 17, 40, 100, 4000, 68.2, 300, 900, 2000, N/A")
+        gpu = stats.summarize_gpu(stats.parse_gpu("0, Example, 17, 40, 100, 4000, 68.2, 300, 900, 2000, N/A"))
         self.assertEqual((gpu["clock"], gpu["watts"]), (900, 68))
         self.assertNotIn("fan", gpu)
 
@@ -91,16 +92,16 @@ class StatsTests(unittest.TestCase):
 
     def test_sleeping_card(self):
         """A laptop's card is only read while something else keeps it awake."""
-        with patch.object(nvml, "sleepers", return_value=["0000:01:00.0"]):
+        with patch.object(nvml, "sleepers", return_value=["0000:01:00.0"]), patch.object(gpus, "find", return_value=[]):
             worker = stats.Stats()
         self.assertEqual(worker.tasks["gpu"][0], 30)
-        with patch.object(stats, "gpu", return_value={"util": 1}) as read, patch.object(nvml, "close") as close:
+        with patch.object(stats, "nvidia", return_value=[dict(name="Card", util=1)]) as read, patch.object(nvml, "close") as close:
             with patch.object(nvml, "asleep", return_value=True):
                 self.assertEqual(worker.gpu(), {"asleep": True})
             read.assert_not_called()
             with patch.object(nvml, "asleep", return_value=False):
                 close.reset_mock()
-                self.assertEqual(worker.gpu(), {"util": 1})
+                self.assertEqual(worker.gpu()["util"], 1)
                 close.assert_called_once()
                 worker.detail = "gpu"
                 worker.gpu()
@@ -117,6 +118,46 @@ class StatsTests(unittest.TestCase):
             self.assertEqual(nvml.sleepers(), ["0000:01:00.0"])
             self.assertTrue(nvml.asleep("0000:0A:00.0"))
             self.assertFalse(nvml.asleep("0000:99:00.0"))
+
+
+class ProcessTests(unittest.TestCase):
+    def test_kill_only_what_ignores_the_request(self):
+        """A shell that does not listen is asked first, and can be killed when it had its time."""
+        child = subprocess.Popen(["sh", "-c", "trap '' TERM; echo ready; while :; do sleep 0.05; done"], stdout=subprocess.PIPE)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        child.stdout.readline()
+        processes = Processes()
+
+        def row():
+            return next(row for row in processes.snapshot() if row["pid"] == child.pid)
+        start = row()["start"]
+        self.assertFalse(processes.terminate(child.pid, start, force=True), "not asked yet")
+        self.assertTrue(processes.terminate(child.pid, start))
+        self.assertFalse(row()["stuck"])
+        self.assertFalse(processes.terminate(child.pid, start, force=True), "too soon")
+        with patch("processes.PATIENCE", 0):
+            self.assertTrue(row()["stuck"])
+            self.assertTrue(processes.terminate(child.pid, start, force=True))
+        self.assertEqual(child.wait(5), -9)
+
+
+class FlagTests(unittest.TestCase):
+    def test_camera(self):
+        with tempfile.TemporaryDirectory() as d:
+            cameras = stats.Cameras()
+            cameras.COUNT = Path(d) / "refcnt"
+            with patch.object(cameras, "search", return_value=["firefox"]) as search:
+                self.assertEqual(cameras.read(), [])
+                cameras.COUNT.write_text("0\n")
+                self.assertEqual(cameras.read(), [])
+                search.assert_not_called()
+                cameras.COUNT.write_text("1\n")
+                self.assertEqual((cameras.read(), cameras.read()), (["firefox"], ["firefox"]))
+                search.assert_called_once()
+                cameras.COUNT.write_text("0\n")
+                self.assertEqual(cameras.read(), [])
 
 
 class ToolTests(unittest.TestCase):
