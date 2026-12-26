@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the bar, or talk to the one that is running.
 set -eu
-version=0.1.1
+version=0.2.0
 panels="audio batteries bluetooth calendar cpu displays gpu media memory network notifications power-profile processes storage wifi"
 
 root=$(dirname -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")")

@@ -77,8 +77,12 @@ class NotificationTests(PrivateBusTest):
         self.until(open=1)
         self.send(self.worker, "clear")
         self.until(open=0, rows=[])
-        self.send(self.service, "dump")
-        self.assertEqual(json.loads(self.service.stdout.readline()), [["invoke", 1, "default"], ["dismiss", "id"], ["dismiss", "all"]])
+        # The worker does not wait for mako, so the last call may still be on its way.
+        calls = []
+        while len(calls) < 3 and self.worker.poll() is None:
+            self.send(self.service, "dump")
+            calls = json.loads(self.service.stdout.readline())
+        self.assertEqual(calls, [["invoke", 1, "default"], ["dismiss", "id"], ["dismiss", "all"]])
 
 
 if __name__ == "__main__":
